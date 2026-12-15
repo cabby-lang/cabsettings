@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=Cabpatch's settings
+Comment=Looks, background, keys and the rest, for Cabpatch
+Exec=cabsettings
+Icon=preferences-system
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupWMClass=cabsettings

@@ -1,0 +1,69 @@
+# Cabsettings
+
+Cabpatch's settings, written in [Cabby](https://github.com/cabby-lang/cabby),
+in the look of cabbar, CabRider and Cabemu: a card of pages down the left,
+the page's settings in the card beside it, and a bar along its foot to save
+them.
+
+By Thomas Paul Whalan, with Claude.
+
+## One config, changed where it is
+
+There's no config of its own: every setting is a line of Cabpatch's
+`config.cby` (`~/.config/cabpatch/config.cby`), shown faintly under the
+setting, and changed there when it's changed here. The rest of the file,
+your comments and your own lines, is left as it was. A setting with no line
+yet gets one at the end of `main`, before its `return 0`. Saving writes the
+file (the one before is kept once, as `config.cby.before-settings`) and has
+Cabpatch read it again, as Alt+Shift+r does; if Cabpatch says something's
+wrong in it, the bar says what.
+
+## The pages
+
+- **Looks**: Cabby style or minimal, the corners, the gap between windows,
+  the highlight round the focused one, how see-through windows are, the
+  animations, and the colours. A preview, drawn from the same numbers, shows
+  them as you go. (Changing the style writes a new `config.cby` in that
+  style, as `cabpatch --new-config` does, yours kept as `config.cby.old`.)
+- **Background**: the pictures in `/usr/share/backgrounds`,
+  `~/.config/backgrounds`, `~/Pictures/Wallpapers` and `~/Pictures`; pick
+  one, then where it goes: your desktop (cabbar's wallpaper, started again
+  as it's saved), the login screen, or both. The login screen's picture is
+  Cabgreet's, `/etc/greetd/current_background.jpg`, everyone's, so saving
+  it asks for your password, and copies it there with sudo. The password's
+  handed to sudo and forgotten: never written, said or kept.
+- **Keys**: each key bound one to a line, with what it does. Click one,
+  press the new keys (Cabpatch is asked to give them to Cabsettings, so a
+  key that's already bound, Alt+d, comes here too); keys that are another's
+  already offer to swap the two. Alt or Super, held with the others. A key
+  of your own: its keys, and the command (`spawn firefox`). Keys bound in a
+  loop (the arrows, 1 to 0) are changed in `config.cby` itself.
+- **Typing and mouse**: whether the keys go to the window the mouse is
+  over, and the keyboard's layouts, variants and options (XKB's names:
+  `us,gr`, `,polytonic`, `grp:ctrl_space_toggle`).
+- **Accessibility**: the screen reader (Orca), and programs readable by it.
+
+The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
+Undo, puts back what's changed since it was last saved.
+
+`cabsettings background` (or `looks`, `keys`, `typing`, `access`) opens at
+that page. cabbar's control centre's Settings button opens it.
+
+## Building
+
+Cabby 1.92.0 or newer, with SDL 3:
+
+```
+make
+make test       config.cby's lines changed, and the window run by a script
+sudo make install
+```
+
+Cabpatch's configs make its window borderless and headerless, as CabRider's
+is (`cabpatch.rule "cabsettings", "borderless headerless"`); an older
+`config.cby` needs that line added. Choosing new keys for a key that's
+already bound needs Cabpatch's `msg pass_next`.
+
+## License
+
+MIT, as Cabby.

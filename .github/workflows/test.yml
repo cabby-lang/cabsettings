@@ -1,0 +1,39 @@
+# Cabsettings built, and run by a script with no screen, on Arch.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install what Cabsettings builds with
+        run: ci/install.sh
+      - name: Build Cabby
+        run: |
+          # (Cabby's branch of the same name as this one, if there is one)
+          git clone --depth 1 --branch "${GITHUB_HEAD_REF:-main}" https://github.com/cabby-lang/cabby /opt/cabby ||
+            git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
+          make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link \
+            lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link
+          echo /opt/cabby >> "$GITHUB_PATH"
+      - name: Check
+        run: make check
+      - name: Build
+        run: make cabsettings
+      - name: Test (config.cby's lines, and its window by a script)
+        run: |
+          mkdir -p shots
+          tests/run.sh ./cabsettings "$PWD/shots"
+      - name: Keep the pictures it took
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cabsettings-shots
+          path: shots

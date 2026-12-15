@@ -1,0 +1,76 @@
+// conf.cby's changes to a config.cby (tests/config.cby, Cabpatch's Cabby
+// style's): what's read, what's changed, and what's left as it was
+
+use files
+use local ../src/conf
+
+void check bool Ok, const str &What {
+	println Ok ? "ok  " : "FAIL", What
+}
+
+int main {
+	config_file F
+	check F.read("tests/config.cby"), "read"
+	check F.value("gap") == "10", "the gap: " + F.value("gap")
+	check F.value("opacity") == "0.96", "the opacity, its comment left off: " + F.value("opacity")
+	check F.color("focused") == "#89b4fa", "a color: " + F.color("focused")
+	check F.wallpaper == "/usr/share/backgrounds/BG1.jpg", "the wallpaper: " + F.wallpaper
+	check F.mod == "Alt", "the key held with the others: " + F.mod
+	check !F.changed, "nothing changed yet"
+
+	F.set "gap", "14"
+	F.set "opacity", "0.9"
+	F.set_color "focused", "#f38ba8"
+	F.set "corners", "6"
+	F.set "no_such_setting", "1"
+	str T = F.text
+	check T.contains("\tcabpatch.gap 14\n"), "the gap's line changed"
+	check T.contains("\tcabpatch.opacity 0.9              // (a little see-through: 1.0 for solid)"), "its comment kept, spaces and all"
+	check T.contains("cabpatch.color \"focused\", \"#f38ba8\""), "the color's line changed"
+	check T.contains("\tcabpatch.no_such_setting 1\n\treturn 0\n}"), "a setting with no line: added before main's return"
+	check F.changed, "changed"
+
+	list bind_line Binds = F.binds
+	int Files = -1
+	for i in Binds.length {
+		if Binds[i].Does == "spawn cabrider" {
+			Files = (int)i
+		}
+	}
+	check Files >= 0 && Binds[Files].Keys == "Alt+Shift+f", "a key read, Mod worked out"
+	check Binds[0].Does == "spawn cabemu", "what a key does, through a variable: " + Binds[0].Does
+	F.set_bind_keys Binds[Files].Line, "Alt+e"
+	check F.text.contains("cabpatch.bind Mod + \"+e\", \"spawn cabrider\""), "new keys, written with Mod"
+	F.set_bind_keys Binds[Files].Line, "Super+e"
+	check F.text.contains("cabpatch.bind \"Super+e\", \"spawn cabrider\""), "keys without Mod, as they are"
+	F.add_bind "Alt+b", "spawn firefox"
+	check F.text.contains("\tcabpatch.bind Mod + \"+b\", \"spawn firefox\"\n"), "a key of your own"
+	F.set_mod "Super"
+	check F.text.contains("\n\tstr Mod = \"Super\"\n") && F.mod == "Super", "the key held, changed"
+	check F.binds[0].Does == "spawn cabemu", "a text given again after it's made: the last: " + F.binds[0].Does
+	F.set_wallpaper "/home/me/Pictures/sea.jpg"
+	check F.wallpaper == "/home/me/Pictures/sea.jpg", "a new wallpaper"
+
+	// a wallpaper that was only a commented example: the line used
+	config_file G
+	G.read "tests/config.cby"
+	int W = G.wallpaper_line
+	G.Lines[W] = "\t// cabpatch.spawn_once \"cabbar wallpaper ~/Pictures/wallpaper.jpg\""
+	check G.wallpaper == "", "a commented one: none"
+	G.set_wallpaper "/tmp/x.png"
+	check G.Lines[W] == "\tcabpatch.spawn_once \"cabbar wallpaper /tmp/x.png\"", "set where the example was"
+
+	// written, and read back the same
+	files.write "/tmp/cabsettings-test.cby", F.text
+	config_file H
+	H.read "/tmp/cabsettings-test.cby"
+	H.set "border", "4"
+	H.write
+	check files.exists("/tmp/cabsettings-test.cby.before-settings"), "the one before kept"
+	config_file K
+	K.read "/tmp/cabsettings-test.cby"
+	check K.value("border") == "4" && K.value("gap") == "14", "written and read back"
+	files.delete "/tmp/cabsettings-test.cby"
+	files.delete "/tmp/cabsettings-test.cby.before-settings"
+	return 0
+}

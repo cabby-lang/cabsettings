@@ -1,0 +1,1660 @@
+// cabsettings.cby -- Cabsettings: Cabpatch's settings, in the cards of
+// cabbar and CabRider. A page for each kind of setting down the left; each
+// setting is a line of config.cby (shown under it, faint), changed there
+// when it's changed here, your comments and own lines left as they were.
+// Saving writes config.cby and has Cabpatch read it again.
+//
+//	cabsettings              its first page, Looks
+//	cabsettings background   another: looks, background, keys, typing, access
+//
+// The login screen's picture (greetd's, /etc/greetd/current_background.jpg)
+// is everyone's, so saving it asks for your password, and copies the
+// picture there with sudo.
+//
+// By Thomas Paul Whalan, with Claude.
+
+use gui
+use images
+use time
+use files
+use shell
+use directories
+use processes
+use local look
+use local cabpatch
+use local conf
+
+const int LOOKS = 0
+const int BACKGROUND = 1
+const int KEYS = 2
+const int TYPING = 3
+const int ACCESS = 4
+const int PAGES = 5
+
+// what's clicked: a kind of zone
+const int Z_PAGE = 1
+const int Z_SEG = 2            // Index: the row's, times ten, and the choice
+const int Z_SLIDER = 3
+const int Z_SWATCH = 4
+const int Z_PALETTE = 5
+const int Z_PICTURE = 6
+const int Z_USE = 7            // 0 the desktop, 1 the login screen
+const int Z_KEYROW = 8
+const int Z_UNDO = 9
+const int Z_SAVE = 10
+const int Z_SWITCH = 11        // 0 focus follows the mouse, 1 accessibility
+const int Z_FIELD = 12
+const int Z_PW_OK = 13
+const int Z_PW_CANCEL = 14
+const int Z_SWAP = 15
+const int Z_ADD_KEY = 16
+const int Z_NEW_KEYS = 17
+const int Z_SEARCH = 18
+const int Z_FOUND = 19
+
+// the text fields
+const int F_NONE = 0
+const int F_SEARCH = 1
+const int F_DOES = 2
+const int F_PASSWORD = 3
+const int F_LAYOUT = 4
+const int F_VARIANT = 5
+const int F_OPTIONS = 6
+
+const double TOP = 52.0          // the top card's height
+const double SIDE = 230.0        // the pages' card's width
+const double GAP = 10.0          // between cards
+const double ROW = 62.0          // a setting's row
+const double SAVE_BAR = 64.0
+
+struct zone {
+	double X
+	double Y
+	double W
+	double H
+	int Kind
+	int Index
+}
+
+// a setting found by the search: its words, and its page
+struct found {
+	str Words
+	int Page
+}
+
+// the colors offered for a swatch: Catppuccin Mocha's
+list str palette {
+	list str Out = {"#11111b", "#181825", "#1e1e2e", "#313244", "#45475a", "#89b4fa", "#74c7ec", "#94e2d5", "#a6e3a1", "#f9e2af", "#fab387", "#f38ba8", "#cba6f7", "#f5c2e7", "#cdd6f4", "#ffffff"}
+	return Out
+}
+
+// a key as the gui names it ("alt+shift+f") as Cabpatch does ("Alt+Shift+f")
+str cabpatch_keys const str &Key {
+	list str Parts = Key.split "+"
+	str Out = ""
+	for i in Parts.length {
+		str P = Parts[i].copy
+		bool Last = i == Parts.length - 1
+		str Name = P.copy
+		if !Last {
+			Name = P == "ctrl" ? "Ctrl" : P == "alt" ? "Alt" : P == "shift" ? "Shift" : P == "super" ? "Super" : P
+		} else if P == "enter" {
+			Name = "Return"
+		} else if P == "escape" {
+			Name = "Escape"
+		} else if P == "tab" {
+			Name = "Tab"
+		} else if P == "left" || P == "right" || P == "up" || P == "down" || P == "home" || P == "end" || P == "delete" || P == "backspace" {
+			Name = P[0 to 0].upper + P[1 to]
+		} else if P.length >= 2 && P[0] == 'f' && P[1 to].is_int {
+			Name = P.upper
+		} else if P == "." {
+			Name = "period"
+		} else if P == "," {
+			Name = "comma"
+		} else if P == "/" {
+			Name = "slash"
+		} else if P == "-" {
+			Name = "minus"
+		} else if P == "=" {
+			Name = "equal"
+		} else if P == ";" {
+			Name = "semicolon"
+		}
+		Out = Out.length == 0 ? Name : Out + "+" + Name
+	}
+	return Out
+}
+
+// what a command of Cabpatch's does, as a person says it
+str what_it_does const str &Does {
+	list str W = Does.split " "
+	str Verb = W[0].copy
+	str Rest = W.length > 1 ? Does[Verb.length + 1 to] : ""
+	if Verb == "spawn" {
+		list str Words = Rest.split " "
+		str Name = Words[0].copy
+		if Name == "cabrider" {
+			return "Files (CabRider)"
+		} else if Name == "cabemu" || Name == "foot" || Name == "alacritty" || Name == "kitty" || Name.contains("TERMINAL") {
+			return "Open a terminal"
+		} else if Name == "cabsettings" {
+			return "These settings"
+		}
+		return Name.length > 0 ? Name[0 to 0].upper + Name[1 to] : Rest
+	}
+	if Verb == "tell" && W.length > 1 {
+		if W[1] == "launcher" {
+			return "Programs (the launcher)"
+		} else if W[1] == "session" {
+			return "Power and session"
+		} else if W[1] == "keys" {
+			return "The keys' help"
+		} else if W[1] == "control" {
+			return "Control centre"
+		} else if W[1] == "bell" {
+			return "Notifications"
+		} else if W[1] == "overview" {
+			return "The workspaces, side by side"
+		} else if W[1] == "keyboard" {
+			return "The on-screen keyboard"
+		}
+	}
+	if Verb == "close" {
+		return "Close the window"
+	} else if Verb == "reload" {
+		return "Read the settings again"
+	} else if Verb == "fullscreen" {
+		return "Fullscreen"
+	} else if Verb == "float" {
+		return "Float, or tile again"
+	} else if Does == "focus toggle" {
+		return "Between floating and tiled"
+	} else if Verb == "master" {
+		return "Make it the master"
+	} else if Verb == "ratio" {
+		return Rest.starts_with("-") ? "A narrower master" : "A wider master"
+	} else if Does == "screen next" {
+		return "The next screen"
+	} else if Does == "screen prev" {
+		return "The screen before"
+	} else if Does == "move screen next" {
+		return "Window to the next screen"
+	} else if Does == "move screen prev" {
+		return "Window to the screen before"
+	} else if Verb == "exit" {
+		return "Leave Cabpatch"
+	}
+	return Does.copy
+}
+
+object settings : gui.window {
+	gui.canvas C
+	config_file F
+	bool HasConfig                 // config.cby was there
+	int Page
+	list zone Zones
+	list str Changed            // what's changed since it was read: "gap", "wallpaper"
+	str Note                    // said in the save bar
+	bool NoteBad
+
+	// Looks
+	str StyleTo                 // a style to change to ("": none)
+	int Dragging = -1           // a slider held: its row
+	int PaletteFor = -1         // the swatch whose colors are open
+	// Background
+	list str Pictures
+	list images.picture Thumbs
+	int Thumbed                 // how many have their small picture made
+	int Chosen = -1
+	bool UseDesktop = true
+	bool UseLogin
+	str LoginPicture            // asked for: copied there once the password's given
+	int DesktopNow = -1         // the wallpaper's, among Pictures
+	int LoginNow = -1
+	// Keys
+	list bind_line Binds
+	int Listening = -1          // the row waiting for new keys (-2: a key of your own's)
+	str Clash                   // the keys just pressed are another's
+	int ClashWith = -1
+	str ClashKeys
+	int KeysFrom                // the first key shown (scrolled by the wheel)
+	int KeysShown
+	str NewKeys                 // a key of your own
+	str Does
+	// Typing
+	str Layout
+	str Variant
+	str Options
+	// fields
+	int Field                   // the one typed in (F_...)
+	str Search
+	str Password
+	bool PasswordOpen
+	bool Asking                 // sudo's at work
+	str PasswordSaid
+	process Sudo
+	process Kill
+
+	void build {
+		set_title "Settings"
+		set_size 1180, 760
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_mouse_move moved
+		C.on_release let_go
+		C.on_wheel wheeled
+		on_key typed
+		on_text typed_text_in
+		on_focus focused
+		Sudo.on_end sudo_done
+		fresh
+		find_pictures
+		after time.milliseconds(1), thumb_next
+	}
+
+	// config.cby read again, as it is
+	void fresh {
+		HasConfig = F.read conf.path
+		Changed.clear
+		StyleTo = ""
+		Binds = F.binds
+		list str K = conf.args F.value("keyboard")
+		Layout = K.length > 0 ? conf.unquoted(K[0]) : ""
+		Variant = K.length > 1 ? conf.unquoted(K[1]) : ""
+		Options = K.length > 2 ? conf.unquoted(K[2]) : ""
+		Listening = -1
+		Clash = ""
+		LoginPicture = ""
+		mark_wallpapers
+	}
+
+	void focused {
+		C.redraw
+	}
+
+	void changed const str &What {
+		if !Changed.contains(What) {
+			Changed.add What.copy
+		}
+		Note = ""
+		C.redraw
+	}
+
+	// ---- reading what's set
+
+	int number const str &Name, int Default {
+		str V = F.value(Name).trim
+		return V.length > 0 && V.is_int ? V.to_int : Default
+	}
+
+	double fraction const str &Name, double Default {
+		str V = F.value(Name).trim
+		return V.length > 0 ? V.to_double : Default
+	}
+
+	bool yes const str &Name {
+		return F.value(Name).trim == "true"
+	}
+
+	str style {
+		if StyleTo.length > 0 {
+			return StyleTo.copy
+		}
+		str S = conf.unquoted F.value("style").trim
+		return S.length > 0 ? S : "minimal"
+	}
+
+	str color_or const str &Part, const str &Default {
+		str Col = F.color Part
+		return Col.length > 0 ? Col : Default.copy
+	}
+
+	// ---- the pictures for the background
+
+	void find_pictures {
+		Pictures.clear
+		Thumbs.clear
+		list str Places = {"/usr/share/backgrounds", directories.home + "/.config/backgrounds", directories.home + "/Pictures/Wallpapers", directories.home + "/Pictures"}
+		for Place in Places {
+			if !directories.exists(Place) {
+				continue
+			}
+			directory D = directories.open Place
+			list str Names = D.names
+			Names.sort
+			for Name in Names {
+				str L = Name.lower
+				bool Picture = L.ends_with(".jpg") || L.ends_with(".jpeg") || L.ends_with(".png")
+				str Path = Place + "/" + Name
+				if Picture && !D.is_directory(Name) && !Pictures.contains(Path) && Pictures.length < 60 {
+					Pictures.add Path
+					images.picture None
+					Thumbs.add None
+				}
+			}
+		}
+		Thumbed = 0
+		mark_wallpapers
+	}
+
+	// which pictures are the wallpaper and the login screen's now
+	void mark_wallpapers {
+		DesktopNow = -1
+		LoginNow = -1
+		str Desk = F.wallpaper.replace "~", directories.home
+		str Login = "/etc/greetd/current_background.jpg"
+		long LoginSize = files.exists(Login) ? files.size(Login) : -1
+		for i in Pictures.length {
+			if Pictures[i] == Desk {
+				DesktopNow = (int)i
+			}
+			if LoginSize > 0 && files.size(Pictures[i]) == LoginSize && LoginNow < 0 {
+				if files.read_bytes(Pictures[i]).same_as files.read_bytes(Login) {
+					LoginNow = (int)i
+				}
+			}
+		}
+	}
+
+	// one more small picture made, then the next (so the window's never
+	// held up making them all)
+	void thumb_next {
+		if Thumbed >= (int)Pictures.length {
+			return
+		}
+		images.picture P = images.load_near Pictures[Thumbed], 320, 180
+		Thumbs[Thumbed] = P
+		Thumbed++
+		if Page == BACKGROUND {
+			C.redraw
+		}
+		after time.milliseconds(1), thumb_next
+	}
+
+	// ---- drawing
+
+	void zone_at double X, double Y, double W, double H, int Kind, int Index {
+		zone Z
+		Z.X = X
+		Z.Y = Y
+		Z.W = W
+		Z.H = H
+		Z.Kind = Kind
+		Z.Index = Index
+		Zones.add Z
+	}
+
+	int zone_hit double X, double Y {
+		int Hit = -1
+		for i in Zones.length {
+			if X >= Zones[i].X && X < Zones[i].X + Zones[i].W && Y >= Zones[i].Y && Y < Zones[i].Y + Zones[i].H {
+				Hit = (int)i
+			}
+		}
+		return Hit
+	}
+
+	list str page_names {
+		list str Out = {"Looks", "Background", "Keys", "Typing and mouse", "Accessibility"}
+		return Out
+	}
+
+	list str page_icons {
+		list str Out = {"looks", "image", "keyboard", "mouse", "person"}
+		return Out
+	}
+
+	void draw {
+		Zones.clear
+		C.fill_with "transparent"
+		double W = (double)C.width
+		double H = (double)C.height
+		draw_top W
+		draw_pages H
+		double Mx = SIDE + GAP
+		double My = TOP + GAP
+		double Mw = W - Mx
+		double Mh = H - My
+		str Edge = has_focus ? ACCENT.copy : BORDER.copy
+		look.card_edged C, Mx, My, Mw, Mh, Edge
+		if !HasConfig {
+			C.set_font "Sans 14"
+			C.set_color SUBTEXT
+			C.write Mx + 28.0, My + 28.0, "There's no config.cby at " + conf.path + ": start Cabpatch once, and it writes one."
+			return
+		}
+		if Search.length > 0 {
+			draw_found Mx, My, Mw
+		} else if Page == LOOKS {
+			draw_looks Mx, My, Mw, Mh
+		} else if Page == BACKGROUND {
+			draw_background Mx, My, Mw, Mh
+		} else if Page == KEYS {
+			draw_keys Mx, My, Mw, Mh
+		} else if Page == TYPING {
+			draw_typing Mx, My, Mw
+		} else {
+			draw_access Mx, My, Mw
+		}
+		draw_save_bar Mx, My + Mh - SAVE_BAR - 6.0, Mw
+		if PasswordOpen {
+			draw_password W, H
+		}
+	}
+
+	void draw_top double W {
+		look.card_at C, 0.0, 0.0, W, TOP
+		look.icon C, "settings", 18.0, 17.0, 18.0, ACCENT
+		C.set_font "Sans Bold 14"
+		C.set_color TEXT
+		C.write 46.0, 17.0, "Settings"
+		C.set_font "Sans 14"
+		C.set_color FAINT
+		C.write 120.0, 17.0, "›"
+		list str Names = page_names
+		str Here = Search.length > 0 ? "Found" : Names[Page]
+		double Hw = C.text_width(Here) + 20.0
+		C.set_color BORDER
+		C.fill_round_rectangle 136.0, 12.0, Hw, 28.0, 6.0
+		C.set_color TEXT
+		C.write 146.0, 17.0, Here
+		// the search
+		double Sx = W - 262.0
+		C.set_color FIELD
+		C.fill_round_rectangle Sx, 9.0, 250.0, 34.0, CONTROL_RADIUS
+		if Field == F_SEARCH {
+			C.set_color ACCENT
+			C.set_line_width 1.5
+			C.round_rectangle Sx, 9.0, 250.0, 34.0, CONTROL_RADIUS
+		}
+		look.icon C, "search", Sx + 10.0, 17.0, 16.0, SUBTEXT
+		C.set_font "Sans 13"
+		C.set_color Search.length > 0 ? TEXT : SUBTEXT
+		str Shown = Search.length > 0 ? Search + (Field == F_SEARCH ? "▏" : "") : "Find a setting"
+		C.write Sx + 34.0, 18.0, Shown
+		zone_at Sx, 9.0, 250.0, 34.0, Z_SEARCH, 0
+		int Part = C.part "entry", "Find a setting", Sx, 9.0, 250.0, 34.0
+		C.part_detail Part, Search.length > 0 ? Search : "nothing typed"
+	}
+
+	void draw_pages double H {
+		double Y = TOP + GAP
+		double Ph = H - Y
+		look.card_at C, 0.0, Y, SIDE, Ph
+		list str Names = page_names
+		list str Icons = page_icons
+		for i in PAGES {
+			double Ry = Y + 10.0 + 46.0 * (double)i
+			bool On = (int)i == Page && Search.length == 0
+			if On {
+				C.set_color ACCENT
+				C.fill_round_rectangle 10.0, Ry, SIDE - 20.0, 44.0, CONTROL_RADIUS
+			}
+			str Ink = On ? ON_ACCENT.copy : TEXT.copy
+			look.icon C, Icons[i], 22.0, Ry + 12.0, 20.0, Ink
+			C.set_font On ? "Sans Bold 13" : "Sans 13"
+			C.set_color Ink
+			C.write 54.0, Ry + 13.0, Names[i]
+			zone_at 10.0, Ry, SIDE - 20.0, 44.0, Z_PAGE, (int)i
+			int Part = C.part "tab", Names[i], 10.0, Ry, SIDE - 20.0, 44.0
+			C.part_selected Part, On
+		}
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		C.write 22.0, Y + Ph - 50.0, "All of it lives in"
+		C.set_font "Mono 10"
+		C.set_color TEXT
+		str Where = conf.path.replace directories.home, "~"
+		str Fits = look.fitted C, Where, SIDE - 34.0
+		C.write 22.0, Y + Ph - 32.0, Fits
+	}
+
+	// a setting's name, and its line in config.cby under it, faint
+	void row_label double X, double Y, const str &Name, const str &Line {
+		C.set_font "Sans 13"
+		C.set_color TEXT
+		C.write X, Y + 14.0, Name
+		C.set_font "Mono 9"
+		C.set_color FAINT
+		C.write X, Y + 34.0, Line
+	}
+
+	void row_line double X, double Y, double W {
+		C.set_color BORDER
+		C.fill_rectangle (int)X, (int)Y, (int)W, 1
+	}
+
+	// choices side by side, Chosen lit; right-aligned to Right
+	void segments double Right, double Y, int Row, const list str &Choices, int Chosen {
+		C.set_font "Sans 13"
+		double Total = 6.0
+		for Ch in Choices {
+			Total += C.text_width(Ch) + 28.0
+		}
+		double X = Right - Total
+		C.set_color FIELD
+		C.fill_round_rectangle X, Y + 10.0, Total, 38.0, CONTROL_RADIUS
+		double At = X + 3.0
+		for i in Choices.length {
+			double Bw = C.text_width(Choices[i]) + 28.0
+			bool On = (int)i == Chosen
+			if On {
+				C.set_color ACCENT
+				C.fill_round_rectangle At, Y + 13.0, Bw, 32.0, 6.0
+			}
+			C.set_font On ? "Sans Bold 13" : "Sans 13"
+			C.set_color On ? ON_ACCENT : TEXT
+			C.write At + 14.0, Y + 21.0, Choices[i]
+			zone_at At, Y + 13.0, Bw, 32.0, Z_SEG, Row * 10 + (int)i
+			int Part = C.part "toggle", Choices[i], At, Y + 13.0, Bw, 32.0
+			C.part_selected Part, On
+			At += Bw
+		}
+	}
+
+	// a slider from Least to Most at Value, its track ending at Right
+	void slider double Right, double Y, int Row, int Value, int Least, int Most, const str &Shown, const str &Name {
+		double Tw = 200.0
+		double Tx = Right - 64.0 - Tw
+		C.set_color TRACK
+		C.fill_round_rectangle Tx, Y + 27.0, Tw, 4.0, 2.0
+		double Share = (double)(Value - Least) / (double)(Most - Least)
+		Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
+		C.set_color ACCENT
+		C.fill_round_rectangle Tx, Y + 27.0, Tw * Share, 4.0, 2.0
+		C.fill_circle Tx + Tw * Share, Y + 29.0, 8.0
+		C.set_font "Sans 13"
+		C.set_color TEXT
+		C.write Right - C.text_width(Shown), Y + 21.0, Shown
+		zone_at Tx - 10.0, Y + 12.0, Tw + 20.0, 34.0, Z_SLIDER, Row
+		int Part = C.part "slider", Name, Tx, Y + 12.0, Tw, 34.0
+		C.part_detail Part, Shown
+	}
+
+	// the value a slider's at, from where the mouse is
+	int slider_value int Row, double MouseX {
+		double Right = (double)C.width - 28.0 - 300.0 - 28.0
+		double Tw = 200.0
+		double Tx = Right - 64.0 - Tw
+		double Share = (MouseX - Tx) / Tw
+		Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
+		int Least = Row == 4 ? 70 : 0
+		int Most = Row == 1 ? 24 : Row == 2 ? 30 : Row == 3 ? 8 : 100
+		return Least + (int)(Share * (double)(Most - Least) + 0.5)
+	}
+
+	void draw_looks double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0 - 300.0 - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Looks"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		str Says = look.fitted C, "How windows and their tiles look. The preview changes as you go; your desktop, when you save.", W
+		C.write X, My + 54.0, Says
+		double Y = My + 86.0
+		// style
+		row_line X, Y, W
+		row_label X, Y, "Style", "cabpatch.style \"" + style + "\""
+		list str Styles = {"Cabby", "Minimal"}
+		segments Right, Y, 0, Styles, style == "cabby" ? 0 : 1
+		Y += ROW
+		int Corners = number "corners", 0
+		row_line X, Y, W
+		row_label X, Y, "Corners", "cabpatch.corners " + Corners.text
+		slider Right, Y, 1, Corners, 0, 24, Corners.text + " px", "Corners"
+		Y += ROW
+		int Gap = number "gap", 10
+		row_line X, Y, W
+		row_label X, Y, "Gap between windows", "cabpatch.gap " + Gap.text
+		slider Right, Y, 2, Gap, 0, 30, Gap.text + " px", "Gap between windows"
+		Y += ROW
+		int Border = number "border", 2
+		row_line X, Y, W
+		row_label X, Y, "Highlight round the focused window", "cabpatch.border " + Border.text
+		slider Right, Y, 3, Border, 0, 8, Border.text + " px", "Highlight round the focused window"
+		Y += ROW
+		int See = (int)(fraction("opacity", 1.0) * 100.0 + 0.5)
+		row_line X, Y, W
+		row_label X, Y, "See-through", "cabpatch.opacity " + F.value("opacity").trim + " · cabpatch.unfocused_opacity " + F.value("unfocused_opacity").trim
+		slider Right, Y, 4, See, 70, 100, See.text + "%", "See-through"
+		Y += ROW
+		int Ms = number "animations", 0
+		row_line X, Y, W
+		row_label X, Y, "Animations", "cabpatch.animations " + Ms.text
+		list str Speeds = {"Off", "Quick", "Gentle"}
+		segments Right, Y, 5, Speeds, Ms == 0 ? 0 : Ms <= 200 ? 1 : 2
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Colours", "cabpatch.color \"focused\", \"" + color_or("focused", "#89b4fa") + "\" …"
+		list str Parts = {"background", "border", "focused", "header"}
+		list str Defaults = {"#11111b", "#313244", "#89b4fa", "#1e1e2e"}
+		for i in 4 {
+			double Sx = Right - 4.0 * 44.0 + 44.0 * (double)i + 10.0
+			str Col = color_or Parts[i], Defaults[i]
+			C.set_color (int)i == PaletteFor ? TEXT : TRACK
+			C.fill_round_rectangle Sx, Y + 13.0, 34.0, 34.0, 8.0
+			C.set_color Col
+			C.fill_round_rectangle Sx + 2.0, Y + 15.0, 30.0, 30.0, 6.0
+			zone_at Sx, Y + 13.0, 34.0, 34.0, Z_SWATCH, (int)i
+			int Part = C.part "button", "The " + Parts[i] + " colour", Sx, Y + 13.0, 34.0, 34.0
+			C.part_detail Part, Col
+		}
+		Y += ROW
+		if PaletteFor >= 0 {
+			// the colors to choose from, under the row
+			list str Offered = palette
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			C.write X, Y + 8.0, "The " + Parts[PaletteFor] + " colour:"
+			for i in Offered.length {
+				double Px = X + 150.0 + 30.0 * (double)i
+				C.set_color Offered[i]
+				C.fill_round_rectangle Px, Y + 2.0, 24.0, 24.0, 6.0
+				zone_at Px, Y + 2.0, 24.0, 24.0, Z_PALETTE, (int)i
+				C.part "button", Offered[i], Px, Y + 2.0, 24.0, 24.0
+			}
+		}
+		draw_preview Right + 28.0, My + 24.0
+	}
+
+	// a little desktop, drawn from the same numbers Cabpatch uses
+	void draw_preview double X, double Y {
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "PREVIEW"
+		double Px = X
+		double Py = Y + 24.0
+		double Pw = 300.0
+		double Ph = 210.0
+		C.set_color color_or("background", "#11111b")
+		C.fill_round_rectangle Px, Py, Pw, Ph, 10.0
+		// (a third of the size: its gaps, corners and highlight a third too,
+		// at least a pixel if they're there at all)
+		double G = (double)number("gap", 10) / 2.0
+		double R = (double)number("corners", 0) / 2.0
+		double B = (double)number("border", 2)
+		B = B > 0.0 && B < 2.0 ? 1.0 : B / 2.0 + (B > 0.0 ? 0.5 : 0.0)
+		int Alpha = (int)(fraction("opacity", 1.0) * 255.0)
+		int Faded = (int)(fraction("unfocused_opacity", 1.0) * 255.0)
+		str Header = color_or "header", "#1e1e2e"
+		str Card = Header + hex(Alpha)
+		str Dim = Header + hex(Faded)
+		double Top = Py + 8.0
+		C.set_color style == "cabby" ? "#1e1e2e" : "#000000"
+		C.fill_round_rectangle Px + 8.0, Top, Pw - 16.0, 12.0, style == "cabby" ? 6.0 : 0.0
+		double Ay = Top + 12.0 + G
+		double Ah = Py + Ph - G - Ay
+		double Left = Px + G
+		double Wide = Pw - 2.0 * G
+		double MainW = (Wide - G) * 0.55
+		double SideW = Wide - G - MainW
+		double SideH = (Ah - G) / 2.0
+		if B > 0.0 {
+			C.set_color color_or("focused", "#89b4fa")
+			C.fill_round_rectangle Left, Ay, MainW, Ah, R
+		}
+		C.set_color Card
+		C.fill_round_rectangle Left + B, Ay + B, MainW - 2.0 * B, Ah - 2.0 * B, R > B ? R - B : 0.0
+		C.set_color Dim
+		C.fill_round_rectangle Left + MainW + G, Ay, SideW, SideH, R
+		C.fill_round_rectangle Left + MainW + G, Ay + SideH + G, SideW, SideH, R
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		C.write X, Py + Ph + 12.0, "Drawn from the same numbers Cabpatch uses."
+	}
+
+	str hex int V {
+		str Digits = "0123456789abcdef"
+		int N = V < 0 ? 0 : V > 255 ? 255 : V
+		return Digits[N / 16 to N / 16] + Digits[N % 16 to N % 16]
+	}
+
+	void draw_background double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0 - 300.0 - 28.0
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Background"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, "Pick a picture, then where it goes."
+		if Pictures.length == 0 {
+			C.write X, My + 96.0, "No pictures found in /usr/share/backgrounds, ~/.config/backgrounds or ~/Pictures."
+		}
+		double Cols = 4.0
+		double Tw = ((Right - X) - 14.0 * (Cols - 1.0)) / Cols
+		double Th = Tw * 9.0 / 16.0
+		double Top = My + 86.0
+		double Bottom = My + Mh - SAVE_BAR - 16.0
+		for i in Pictures.length {
+			double Tx = X + (double)((int)i % 4) * (Tw + 14.0)
+			double Ty = Top + (double)((int)i / 4) * (Th + 30.0)
+			if Ty + Th > Bottom {
+				break
+			}
+			bool On = (int)i == Chosen
+			if On {
+				C.set_color ACCENT
+				C.fill_round_rectangle Tx - 4.0, Ty - 4.0, Tw + 8.0, Th + 8.0, 11.0
+			}
+			draw_thumb (int)i, Tx, Ty, Tw, Th
+			if (int)i == DesktopNow || (int)i == LoginNow {
+				str Badge = (int)i == DesktopNow && (int)i == LoginNow ? "Desktop and login now" : (int)i == DesktopNow ? "Desktop now" : "Login now"
+				C.set_font "Sans 10"
+				double Bw = C.text_width(Badge) + 12.0
+				C.set_color "#11111bcc"
+				C.fill_round_rectangle Tx + 6.0, Ty + 6.0, Bw, 20.0, 5.0
+				C.set_color TEXT
+				C.write Tx + 12.0, Ty + 9.0, Badge
+			}
+			C.set_font "Sans 11"
+			C.set_color On ? TEXT : SUBTEXT
+			list str Parts = Pictures[i].split "/"
+			long Last = Parts.length - 1
+			str Fits = look.fitted C, Parts[Last], Tw
+			C.write Tx, Ty + Th + 7.0, Fits
+			zone_at Tx, Ty, Tw, Th + 24.0, Z_PICTURE, (int)i
+			int Part = C.part "toggle", Parts[Last], Tx, Ty, Tw, Th
+			C.part_selected Part, On
+		}
+		// where it goes
+		double Ax = Right + 28.0
+		double Ay = My + 24.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write Ax, Ay, Chosen >= 0 ? "USE IT FOR" : "PICK A PICTURE"
+		use_box Ax, Ay + 24.0, 0, "Your desktop", "Just you", UseDesktop
+		use_box Ax, Ay + 96.0, 1, "Login screen", "Everyone sees it: asks for your password", UseLogin
+		if Chosen >= 0 {
+			double Py = Ay + 172.0
+			draw_thumb Chosen, Ax, Py, 300.0, 168.0
+			C.set_color "#1e1e2ee6"
+			C.fill_round_rectangle Ax + 10.0, Py + 8.0, 280.0, 12.0, 6.0
+			C.fill_round_rectangle Ax + 90.0, Py + 70.0, 120.0, 34.0, 8.0
+			C.set_font "Sans 11"
+			C.set_color SUBTEXT
+			C.write Ax, Py + 180.0, "The login screen with it: the bar along the top,"
+			C.write Ax, Py + 196.0, "the card to type your name in."
+		}
+	}
+
+	void use_box double X, double Y, int Which, const str &Name, const str &Says, bool On {
+		C.set_color FIELD
+		C.fill_round_rectangle X, Y, 300.0, 62.0, 10.0
+		if On && Chosen >= 0 {
+			C.set_color ACCENT
+			C.set_line_width 2.0
+			C.round_rectangle X + 1.0, Y + 1.0, 298.0, 60.0, 10.0
+		}
+		C.set_color On ? ACCENT : TRACK
+		C.fill_round_rectangle X + 14.0, Y + 21.0, 20.0, 20.0, 5.0
+		if On {
+			look.icon C, "check", X + 15.0, Y + 22.0, 18.0, ON_ACCENT
+		}
+		C.set_font "Sans Bold 13"
+		C.set_color TEXT
+		C.write X + 46.0, Y + 13.0, Name
+		if Which == 1 {
+			double After = X + 52.0 + C.text_width(Name)
+			look.icon C, "lock", After, Y + 13.0, 14.0, NEEDS_YOU
+		}
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		C.write X + 46.0, Y + 34.0, Says
+		zone_at X, Y, 300.0, 62.0, Z_USE, Which
+		int Part = C.part "check", Name, X, Y, 300.0, 62.0
+		C.part_selected Part, On
+	}
+
+	// picture I's small one, covering W by H at X, Y (its middle, cut to that shape)
+	void draw_thumb int I, double X, double Y, double W, double H {
+		if I >= Thumbed || Thumbs[I].is_empty {
+			C.set_color FIELD
+			C.fill_round_rectangle X, Y, W, H, 8.0
+			return
+		}
+		double Pw = (double)Thumbs[I].width
+		double Ph = (double)Thumbs[I].height
+		double Fw = Pw
+		double Fh = Pw * H / W
+		if Fh > Ph {
+			Fh = Ph
+			Fw = Ph * W / H
+		}
+		C.picture_part (Pw - Fw) / 2.0, (Ph - Fh) / 2.0, Fw, Fh, X, Y, W, H, Thumbs[I]
+	}
+
+	void draw_keys double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0 - 300.0 - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Keys"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, "Click one, then press the keys you'd like for it."
+		list str Mods = {"Alt", "Super"}
+		segments Right, My + 12.0, 9, Mods, F.mod == "Super" ? 1 : 0
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write Right - 150.0 - C.text_width("Held with the others"), My + 33.0, "Held with the others"
+		double Y = My + 86.0
+		double Bottom = My + Mh - SAVE_BAR - 30.0
+		KeysShown = 0
+		for i in Binds.length {
+			if (int)i < KeysFrom {
+				continue
+			}
+			if Y + 56.0 > Bottom {
+				break
+			}
+			KeysShown++
+			bool Waiting = (int)i == Listening
+			if Waiting {
+				C.set_color FIELD
+				C.fill_round_rectangle X - 8.0, Y, W + 16.0, 54.0, 8.0
+				C.set_color ACCENT
+				C.set_line_width 2.0
+				C.round_rectangle X - 7.0, Y + 1.0, W + 14.0, 52.0, 8.0
+			} else if i > 0 {
+				row_line X, Y, W
+			}
+			C.set_font "Sans 13"
+			C.set_color TEXT
+			C.write X, Y + 10.0, what_it_does(Binds[i].Does)
+			C.set_font "Mono 9"
+			C.set_color FAINT
+			C.write X, Y + 31.0, "cabpatch.bind " + Binds[i].KeysWritten + ", \"" + Binds[i].Does + "\""
+			if Waiting {
+				C.set_font "Sans 12"
+				C.set_color ACCENT
+				C.write Right - C.text_width("Press the new keys… (Esc: as it was)"), Y + 18.0, "Press the new keys… (Esc: as it was)"
+			} else {
+				str Keys = Binds[i].Keys.copy
+				key_caps Right, Y + 14.0, Keys
+			}
+			zone_at X - 8.0, Y, W + 16.0, 54.0, Z_KEYROW, (int)i
+			int Part = C.part "button", what_it_does(Binds[i].Does), X, Y, W, 54.0
+			C.part_detail Part, Binds[i].Keys
+			Y += 56.0
+			if Clash.length > 0 && ClashWith >= 0 && (int)i == Listening {
+				C.set_color "#fab3871f"
+				C.fill_round_rectangle X, Y, W, 36.0, 8.0
+				look.icon C, "warning", X + 10.0, Y + 9.0, 18.0, NEEDS_YOU
+				C.set_font "Sans 12"
+				C.set_color NEEDS_YOU
+				C.write X + 36.0, Y + 10.0, Clash
+				look.button C, Right - 110.0, Y + 2.0, 104.0, "Swap them", NEEDS_YOU, ON_ACCENT
+				zone_at Right - 110.0, Y + 2.0, 104.0, 32.0, Z_SWAP, 0
+				Y += 42.0
+			}
+		}
+		C.set_font "Sans 11"
+		C.set_color FAINT
+		int Below = (int)Binds.length - KeysFrom - KeysShown
+		str More = Below > 0 ? Below.text + " more below (the wheel) · " : ""
+		C.write X, Bottom + 2.0, More + "Keys bound in a loop (the arrows, 1 to 0) are changed in config.cby itself."
+		// a key of your own
+		double Ax = Right + 28.0
+		double Ay = My + 24.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write Ax, Ay, "A KEY OF YOUR OWN"
+		C.set_color FIELD
+		C.fill_round_rectangle Ax, Ay + 24.0, 300.0, 190.0, 10.0
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		C.write Ax + 14.0, Ay + 36.0, "Keys"
+		C.set_color CARD
+		C.fill_round_rectangle Ax + 14.0, Ay + 54.0, 272.0, 36.0, 8.0
+		if Listening == -2 {
+			C.set_color ACCENT
+			C.set_line_width 1.5
+			C.round_rectangle Ax + 14.0, Ay + 54.0, 272.0, 36.0, 8.0
+			C.set_font "Sans 12"
+			C.set_color ACCENT
+			C.write Ax + 26.0, Ay + 64.0, "Press them…"
+		} else if NewKeys.length > 0 {
+			str Keys = NewKeys.copy
+			key_caps Ax + 280.0, Ay + 58.0, Keys
+		} else {
+			C.set_font "Sans 12"
+			C.set_color FAINT
+			C.write Ax + 26.0, Ay + 64.0, "Click, then press them"
+		}
+		zone_at Ax + 14.0, Ay + 54.0, 272.0, 36.0, Z_NEW_KEYS, 0
+		C.part "button", "Keys of your own: " + (NewKeys.length > 0 ? NewKeys : "none yet"), Ax + 14.0, Ay + 54.0, 272.0, 36.0
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		C.write Ax + 14.0, Ay + 100.0, "Does"
+		str Doing = Does.copy
+		text_field Ax + 14.0, Ay + 118.0, 272.0, F_DOES, Doing, "spawn firefox", "What it does"
+		bool Ready = NewKeys.length > 0 && Does.trim.length > 0
+		look.button C, Ax + 14.0, Ay + 166.0, 272.0, "Add it", Ready ? ACCENT : BORDER, Ready ? ON_ACCENT : FAINT
+		zone_at Ax + 14.0, Ay + 166.0, 272.0, 32.0, Z_ADD_KEY, 0
+	}
+
+	// keys drawn as keycaps, right-aligned to Right
+	void key_caps double Right, double Y, const str &Keys {
+		list str Parts = Keys.split "+"
+		C.set_font "Sans 11"
+		double Total = 0.0
+		for P in Parts {
+			Total += C.text_width(P) + 18.0
+		}
+		double X = Right - Total
+		for P in Parts {
+			double Kw = C.text_width(P) + 14.0
+			C.set_color TRACK
+			C.fill_round_rectangle X, Y + 2.0, Kw, 24.0, 5.0
+			C.set_color BORDER
+			C.fill_round_rectangle X, Y, Kw, 24.0, 5.0
+			C.set_color TEXT
+			C.write X + 7.0, Y + 5.0, P
+			X += Kw + 4.0
+		}
+	}
+
+	// a box to type in: what's typed, or Hint faint
+	void text_field double X, double Y, double W, int Which, const str &Text, const str &Hint, const str &Name {
+		// (on the card, a field's darker; inside a darker box, the card's color)
+		C.set_color Which == F_DOES ? CARD : FIELD
+		C.fill_round_rectangle X, Y, W, 36.0, 8.0
+		if Field == Which {
+			C.set_color ACCENT
+			C.set_line_width 1.5
+			C.round_rectangle X, Y, W, 36.0, 8.0
+		}
+		C.set_font Which == F_DOES ? "Mono 11" : "Sans 13"
+		str Shown = Which == F_PASSWORD ? dots(Text) : Text.copy
+		if Field == Which {
+			Shown += "▏"
+		}
+		C.set_color Text.length > 0 ? TEXT : FAINT
+		str Fits = look.fitted C, Text.length > 0 || Field == Which ? Shown : Hint, W - 20.0
+		C.write X + 10.0, Y + 10.0, Fits
+		zone_at X, Y, W, 36.0, Z_FIELD, Which
+		int Part = C.part "entry", Name, X, Y, W, 36.0
+		if Which != F_PASSWORD {
+			C.part_detail Part, Text.length > 0 ? Text : "nothing typed"
+		}
+	}
+
+	str dots const str &Text {
+		str Out = ""
+		long Letters = 0
+		for i in Text.length {
+			if ((int)Text[i] & 0xC0) != 0x80 {
+				Letters++
+			}
+		}
+		for i in Letters {
+			Out += "•"
+		}
+		return Out
+	}
+
+	void draw_typing double Mx, double My, double Mw {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Typing and mouse"
+		double Y = My + 86.0
+		row_line X, Y, W
+		bool Follows = yes "focus_follows_mouse"
+		row_label X, Y, "The keys go to the window the mouse is over", "cabpatch.focus_follows_mouse " + (Follows ? "true" : "false")
+		look.switch C, Right - 36.0, Y + 20.0, Follows
+		zone_at Right - 60.0, Y + 10.0, 60.0, 40.0, Z_SWITCH, 0
+		int Part = C.part "switch", "The keys go to the window the mouse is over", Right - 36.0, Y + 20.0, 36.0, 20.0
+		C.part_selected Part, Follows
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Keyboard layouts", "cabpatch.keyboard \"" + Layout + "\", \"" + Variant + "\", \"" + Options + "\""
+		Y += ROW
+		double Fw = (W - 40.0) / 3.0
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		C.write X, Y - 4.0, "Layouts (us,gr)"
+		C.write X + Fw + 20.0, Y - 4.0, "Variants (,polytonic)"
+		C.write X + 2.0 * (Fw + 20.0), Y - 4.0, "Options (grp:ctrl_space_toggle)"
+		str L = Layout.copy
+		str V = Variant.copy
+		str O = Options.copy
+		text_field X, Y + 14.0, Fw, F_LAYOUT, L, "us", "Keyboard layouts"
+		text_field X + Fw + 20.0, Y + 14.0, Fw, F_VARIANT, V, "none", "Variants"
+		text_field X + 2.0 * (Fw + 20.0), Y + 14.0, Fw, F_OPTIONS, O, "none", "Options"
+		C.set_font "Sans 11"
+		C.set_color FAINT
+		C.write X, Y + 60.0, "XKB's names, as Sway's input settings take them; Enter, or another field, keeps what's typed."
+	}
+
+	void draw_access double Mx, double My, double Mw {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Accessibility"
+		double Y = My + 86.0
+		row_line X, Y, W
+		bool On = yes "accessibility"
+		row_label X, Y, "A screen reader, and programs readable by it", "cabpatch.accessibility " + (On ? "true" : "false")
+		look.switch C, Right - 36.0, Y + 20.0, On
+		zone_at Right - 60.0, Y + 10.0, 60.0, 40.0, Z_SWITCH, 1
+		int Part = C.part "switch", "A screen reader, and programs readable by it", Right - 36.0, Y + 20.0, 36.0, 20.0
+		C.part_selected Part, On
+		Y += ROW + 8.0
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write X, Y, "Orca reads what's on the screen; a sound says the desktop's ready; nothing moves."
+		C.write X, Y + 20.0, "It starts with Cabpatch: log out and in again once it's saved."
+	}
+
+	// what the search finds: settings whose words have what's typed
+	list found findable {
+		list found Out
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Accessibility screen reader Orca"}
+		list int Pages = {LOOKS, LOOKS, LOOKS, LOOKS, LOOKS, LOOKS, LOOKS, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, TYPING, TYPING, ACCESS}
+		str Want = Search.lower
+		for i in Words.length {
+			if Words[i].lower.contains Want {
+				found Fd
+				Fd.Words = Words[i].copy
+				Fd.Page = Pages[i]
+				Out.add Fd
+			}
+		}
+		return Out
+	}
+
+	void draw_found double Mx, double My, double Mw {
+		double X = Mx + 28.0
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Found"
+		list found All = findable
+		list str Names = page_names
+		double Y = My + 70.0
+		if All.length == 0 {
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			C.write X, Y, "No setting has “" + Search + "” in it."
+		}
+		for Fd in All {
+			C.set_color FIELD
+			C.fill_round_rectangle X, Y, Mw - 56.0, 44.0, 8.0
+			C.set_font "Sans 13"
+			C.set_color TEXT
+			C.write X + 14.0, Y + 13.0, Fd.Words
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			str On = "in " + Names[Fd.Page]
+			C.write X + Mw - 70.0 - C.text_width(On), Y + 14.0, On
+			zone_at X, Y, Mw - 56.0, 44.0, Z_FOUND, Fd.Page
+			C.part "button", Fd.Words + ", in " + Names[Fd.Page], X, Y, Mw - 56.0, 44.0
+			Y += 50.0
+		}
+	}
+
+	void draw_save_bar double X, double Y, double W {
+		double Bx = X + 16.0
+		double Bw = W - 32.0
+		C.set_color FIELD
+		C.fill_round_rectangle Bx, Y, Bw, 52.0, 10.0
+		int N = (int)Changed.length
+		str Says = Note.length > 0 ? Note.copy : N == 0 ? "Nothing to save" : (N == 1 ? "1 change" : N.text + " changes") + ", not saved yet"
+		if N > 0 && Note.length == 0 && LoginPicture.length > 0 {
+			Says += " · the login screen's will ask for your password"
+		}
+		if N > 0 && Note.length == 0 && StyleTo.length > 0 {
+			Says += " · a new style writes a new config.cby (yours kept as config.cby.old)"
+		}
+		C.set_color NoteBad ? DANGER.copy : N > 0 ? WARM.copy : TRACK.copy
+		C.fill_circle Bx + 20.0, Y + 26.0, 4.0
+		C.set_font "Sans 13"
+		C.set_color N > 0 || Note.length > 0 ? TEXT : SUBTEXT
+		str Fits = look.fitted C, Says, Bw - 330.0
+		C.write Bx + 34.0, Y + 17.0, Fits
+		double Sw = 190.0
+		double Sx = Bx + Bw - Sw - 10.0
+		look.button C, Sx, Y + 10.0, Sw, "Save and reload  Ctrl+S", N > 0 ? ACCENT : BORDER, N > 0 ? ON_ACCENT : FAINT
+		zone_at Sx, Y + 10.0, Sw, 32.0, Z_SAVE, 0
+		C.part "button", "Save and reload", Sx, Y + 10.0, Sw, 32.0
+		if N > 0 {
+			look.button C, Sx - 90.0, Y + 10.0, 80.0, "Undo", BORDER, TEXT
+			zone_at Sx - 90.0, Y + 10.0, 80.0, 32.0, Z_UNDO, 0
+			C.part "button", "Undo", Sx - 90.0, Y + 10.0, 80.0, 32.0
+		}
+	}
+
+	void draw_password double W, double H {
+		// (everything else dimmed under it, and nothing else clickable)
+		Zones.clear
+		C.set_color "#11111bb3"
+		C.fill_rectangle 0, 0, (int)W, (int)H
+		double Dw = 440.0
+		double Dh = 250.0
+		double X = (W - Dw) / 2.0
+		double Y = (H - Dh) / 2.0
+		look.card_edged C, X, Y, Dw, Dh, NEEDS_YOU
+		look.icon C, "lock", X + 24.0, Y + 24.0, 22.0, NEEDS_YOU
+		C.set_font "Sans Bold 16"
+		C.set_color TEXT
+		C.write X + 58.0, Y + 26.0, "The login screen's picture"
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write X + 24.0, Y + 64.0, "It's everyone's who logs in here, so it needs your password."
+		C.write X + 24.0, Y + 82.0, "Copied to /etc/greetd/current_background.jpg."
+		C.write X + 24.0, Y + 108.0, "Password for " + (shell.has("USER") ? shell.get("USER") : "you")
+		str Typed = Password.copy
+		text_field X + 24.0, Y + 126.0, Dw - 48.0, F_PASSWORD, Typed, "", "Password"
+		if PasswordSaid.length > 0 {
+			C.set_color Asking ? SUBTEXT : DANGER
+			C.write X + 24.0, Y + 170.0, PasswordSaid
+		}
+		look.button C, X + Dw - 230.0, Y + Dh - 52.0, 100.0, "Not now", BORDER, TEXT
+		zone_at X + Dw - 230.0, Y + Dh - 52.0, 100.0, 32.0, Z_PW_CANCEL, 0
+		C.part "button", "Not now", X + Dw - 230.0, Y + Dh - 52.0, 100.0, 32.0
+		bool Ready = Password.length > 0 && !Asking
+		look.button C, X + Dw - 120.0, Y + Dh - 52.0, 96.0, "Change it", Ready ? ACCENT : BORDER, Ready ? ON_ACCENT : FAINT
+		zone_at X + Dw - 120.0, Y + Dh - 52.0, 96.0, 32.0, Z_PW_OK, 0
+		C.part "button", "Change it", X + Dw - 120.0, Y + Dh - 52.0, 96.0, 32.0
+	}
+
+	// ---- what's done
+
+	void clicked {
+		int Z = zone_hit((double)C.mouse_x, (double)C.mouse_y)
+		if Z < 0 {
+			if Field != F_PASSWORD {
+				leave_field
+			}
+			PaletteFor = -1
+			C.redraw
+			return
+		}
+		int Kind = Zones[Z].Kind
+		int I = Zones[Z].Index
+		if Kind != Z_FIELD && Field != F_PASSWORD {
+			leave_field
+		}
+		if Kind != Z_SWATCH && Kind != Z_PALETTE {
+			PaletteFor = -1
+		}
+		if Kind != Z_KEYROW && Kind != Z_SWAP && Kind != Z_NEW_KEYS {
+			Listening = -1
+			Clash = ""
+		}
+		if Kind == Z_PAGE {
+			Page = I
+			Search = ""
+		} else if Kind == Z_FOUND {
+			Page = I
+			Search = ""
+		} else if Kind == Z_SEARCH {
+			Field = F_SEARCH
+		} else if Kind == Z_SEG {
+			chose I / 10, I % 10
+		} else if Kind == Z_SLIDER {
+			Dragging = I
+			slid I, slider_value(I, (double)C.mouse_x)
+		} else if Kind == Z_SWATCH {
+			PaletteFor = PaletteFor == I ? -1 : I
+		} else if Kind == Z_PALETTE {
+			list str Parts = {"background", "border", "focused", "header"}
+			list str Offered = palette
+			F.set_color Parts[PaletteFor], Offered[I]
+			changed "colour"
+		} else if Kind == Z_PICTURE {
+			Chosen = I
+			pick_for_desktop
+			pick_for_login
+		} else if Kind == Z_USE {
+			if I == 0 {
+				UseDesktop = !UseDesktop
+				pick_for_desktop
+			} else {
+				UseLogin = !UseLogin
+				pick_for_login
+			}
+		} else if Kind == Z_KEYROW {
+			Listening = Listening == I ? -1 : I
+			Clash = ""
+			ask_for_keys
+		} else if Kind == Z_NEW_KEYS {
+			Listening = -2
+			ask_for_keys
+		} else if Kind == Z_SWAP {
+			swap_keys
+		} else if Kind == Z_ADD_KEY {
+			if NewKeys.length > 0 && Does.trim.length > 0 {
+				F.add_bind NewKeys, Does.trim
+				Binds = F.binds
+				NewKeys = ""
+				Does = ""
+				changed "a key"
+			}
+		} else if Kind == Z_SWITCH {
+			str Name = I == 0 ? "focus_follows_mouse" : "accessibility"
+			F.set Name, yes(Name) ? "false" : "true"
+			changed Name
+		} else if Kind == Z_FIELD {
+			Field = I
+		} else if Kind == Z_SAVE {
+			save
+		} else if Kind == Z_UNDO {
+			fresh
+			Note = "As it was"
+			NoteBad = false
+		} else if Kind == Z_PW_OK {
+			give_password
+		} else if Kind == Z_PW_CANCEL {
+			PasswordOpen = false
+			Password = ""
+			PasswordSaid = ""
+			Field = F_NONE
+			LoginPicture = ""
+			Note = "The login screen's picture is as it was"
+			NoteBad = false
+		}
+		C.redraw
+	}
+
+	// a choice of segments: Row's, the Choice-th
+	void chose int Row, int Choice {
+		if Row == 0 {
+			str Now = conf.unquoted F.value("style").trim
+			str Want = Choice == 0 ? "cabby" : "minimal"
+			StyleTo = Want == Now ? "" : Want
+			if StyleTo.length > 0 {
+				changed "style"
+			} else {
+				Changed.remove_at Changed.find("style") < 0 ? 0 : Changed.find("style")
+			}
+		} else if Row == 5 {
+			list str Ms = {"0", "160", "300"}
+			F.set "animations", Ms[Choice]
+			changed "animations"
+		} else if Row == 9 {
+			F.set_mod Choice == 0 ? "Alt" : "Super"
+			Binds = F.binds
+			changed "mod"
+		}
+	}
+
+	// slider Row moved to Value
+	void slid int Row, int Value {
+		if Row == 1 {
+			F.set "corners", Value.text
+			changed "corners"
+		} else if Row == 2 {
+			F.set "gap", Value.text
+			changed "gap"
+		} else if Row == 3 {
+			F.set "border", Value.text
+			changed "border"
+		} else if Row == 4 {
+			// (windows behind the one worked on, a little more see-through)
+			int Behind = Value - 4 < 60 ? 60 : Value - 4
+			F.set "opacity", fraction_text(Value)
+			F.set "unfocused_opacity", fraction_text(Value == 100 ? 100 : Behind)
+			changed "see-through"
+		}
+	}
+
+	str fraction_text int Percent {
+		if Percent >= 100 {
+			return "1.0"
+		}
+		str Two = Percent < 10 ? "0" + Percent.text : Percent.text
+		return "0." + Two
+	}
+
+	void pick_for_desktop {
+		if Chosen < 0 {
+			return
+		}
+		if UseDesktop {
+			F.set_wallpaper Pictures[Chosen].replace(directories.home, "~")
+			changed "wallpaper"
+		}
+	}
+
+	void pick_for_login {
+		LoginPicture = UseLogin && Chosen >= 0 ? Pictures[Chosen].copy : ""
+		if LoginPicture.length > 0 {
+			changed "login"
+		} else if Changed.contains "login" {
+			Changed.remove_at Changed.find("login")
+		}
+	}
+
+	void moved {
+		if Dragging >= 0 && gui.mouse_held {
+			slid Dragging, slider_value(Dragging, (double)C.mouse_x)
+		}
+	}
+
+	void let_go {
+		Dragging = -1
+	}
+
+	void wheeled {
+		double Steps = C.wheel_steps
+		if Steps == 0.0 {
+			return
+		}
+		if (double)C.mouse_x < SIDE {
+			// (the pages, with the wheel over their card)
+			Page = Steps > 0.0 ? (Page > 0 ? Page - 1 : 0) : (Page < PAGES - 1 ? Page + 1 : Page)
+		} else if Page == KEYS && Search.length == 0 {
+			int Most = (int)Binds.length - KeysShown
+			KeysFrom = Steps > 0.0 ? KeysFrom - 2 : KeysFrom + 2
+			KeysFrom = KeysFrom > Most ? Most : KeysFrom
+			KeysFrom = KeysFrom < 0 ? 0 : KeysFrom
+		}
+		C.redraw
+	}
+
+	// a field left: what was typed in it kept
+	void leave_field {
+		if Field == F_LAYOUT || Field == F_VARIANT || Field == F_OPTIONS {
+			str Now = conf.quoted(Layout.trim) + ", " + conf.quoted(Variant.trim) + ", " + conf.quoted(Options.trim)
+			if F.value("keyboard").trim != Now {
+				F.set "keyboard", Now
+				changed "keyboard"
+			}
+		}
+		Field = F_NONE
+	}
+
+	// Cabpatch asked to give us the next key, even one it's bound (Alt+d,
+	// the launcher's): without it, those never came here
+	void ask_for_keys {
+		if Listening != -1 && cabpatch_running {
+			cabpatch.run "pass_next"
+		}
+	}
+
+	// keys pressed for the row listening: its new keys (or, another's
+	// already, a clash, to swap)
+	void new_keys const str &Keys {
+		if Listening == -2 {
+			NewKeys = Keys.copy
+			Listening = -1
+			return
+		}
+		int I = Listening
+		for k in Binds.length {
+			if (int)k != I && Binds[k].Keys.lower == Keys.lower {
+				Clash = Keys + " is already " + what_it_does(Binds[k].Does) + "."
+				ClashWith = (int)k
+				ClashKeys = Keys.copy
+				return
+			}
+		}
+		F.set_bind_keys Binds[I].Line, Keys
+		Binds = F.binds
+		Listening = -1
+		Clash = ""
+		changed "keys"
+	}
+
+	// the clash's two keys swapped
+	void swap_keys {
+		if Listening < 0 || ClashWith < 0 {
+			return
+		}
+		str Mine = Binds[Listening].Keys.copy
+		F.set_bind_keys Binds[ClashWith].Line, Mine
+		F.set_bind_keys Binds[Listening].Line, ClashKeys
+		Binds = F.binds
+		Listening = -1
+		Clash = ""
+		ClashWith = -1
+		changed "keys"
+	}
+
+	void typed {
+		str K = key
+		if K == "ctrl+s" {
+			save
+			C.redraw
+			return
+		}
+		if Listening != -1 {
+			if K == "escape" {
+				Listening = -1
+				Clash = ""
+			} else if !K.ends_with("shift") && !K.ends_with("ctrl") && !K.ends_with("alt") && !K.ends_with("super") {
+				new_keys cabpatch_keys(K)
+			}
+			C.redraw
+			return
+		}
+		if Field != F_NONE {
+			if K == "backspace" {
+				take_letter
+			} else if K == "enter" {
+				if Field == F_PASSWORD {
+					give_password
+				} else if Field == F_SEARCH {
+					list found All = findable
+					if All.length > 0 {
+						Page = All[0].Page
+						Search = ""
+					}
+					Field = F_NONE
+				} else {
+					leave_field
+				}
+			} else if K == "escape" {
+				if Field == F_SEARCH {
+					Search = ""
+				}
+				if PasswordOpen {
+					PasswordOpen = false
+					Password = ""
+					LoginPicture = ""
+				}
+				Field = F_NONE
+			}
+			C.redraw
+			return
+		}
+		if K == "escape" && PaletteFor >= 0 {
+			PaletteFor = -1
+		} else if K == "ctrl+f" {
+			Field = F_SEARCH
+		} else if K == "ctrl+z" && Changed.length > 0 {
+			fresh
+		} else if K == "up" || K == "ctrl+page_up" {
+			Page = Page > 0 ? Page - 1 : 0
+		} else if K == "down" || K == "ctrl+page_down" {
+			Page = Page < PAGES - 1 ? Page + 1 : Page
+		}
+		C.redraw
+	}
+
+	// the last letter of the field typed in, taken off (a whole letter, of
+	// however many bytes)
+	void take_letter {
+		str T = field_text
+		long N = T.length
+		if N == 0 {
+			return
+		}
+		long Cut = N - 1
+		while Cut > 0 && ((int)T[Cut] & 0xC0) == 0x80 {
+			Cut--
+		}
+		set_field_text Cut > 0 ? T[0 to Cut - 1] : ""
+	}
+
+	str field_text {
+		if Field == F_SEARCH {
+			return Search.copy
+		} else if Field == F_DOES {
+			return Does.copy
+		} else if Field == F_PASSWORD {
+			return Password.copy
+		} else if Field == F_LAYOUT {
+			return Layout.copy
+		} else if Field == F_VARIANT {
+			return Variant.copy
+		} else if Field == F_OPTIONS {
+			return Options.copy
+		}
+		return ""
+	}
+
+	void set_field_text const str &T {
+		if Field == F_SEARCH {
+			Search = T.copy
+		} else if Field == F_DOES {
+			Does = T.copy
+		} else if Field == F_PASSWORD {
+			Password = T.copy
+		} else if Field == F_LAYOUT {
+			Layout = T.copy
+		} else if Field == F_VARIANT {
+			Variant = T.copy
+		} else if Field == F_OPTIONS {
+			Options = T.copy
+		}
+	}
+
+	void typed_text_in {
+		if Listening != -1 || Field == F_NONE {
+			return
+		}
+		set_field_text field_text + typed_text
+		C.redraw
+	}
+
+	// ---- saving
+
+	// the socket Cabpatch listens at: whether it's running
+	bool cabpatch_running {
+		str Dir = shell.has("XDG_RUNTIME_DIR") ? shell.get("XDG_RUNTIME_DIR") : "/tmp"
+		str Display = shell.has("WAYLAND_DISPLAY") ? shell.get("WAYLAND_DISPLAY") : "wayland-0"
+		str Sock = shell.has("CABPATCH_SOCKET") ? shell.get("CABPATCH_SOCKET") : Dir + "/cabpatch." + Display + ".sock"
+		return files.exists(Sock) || directories.exists(Sock) || shell.program_status({"test", "-S", Sock}) == 0
+	}
+
+	void save {
+		leave_field
+		if Changed.length == 0 {
+			return
+		}
+		bool Login = LoginPicture.length > 0
+		bool Paper = Changed.contains "wallpaper"
+		bool OnlyLogin = Changed.length == 1 && Login
+		if StyleTo.length > 0 {
+			// (a style of its own: a new config.cby, Cabpatch's, yours kept)
+			int Status = shell.program_status({"cabpatch", "--new-config", StyleTo.copy})
+			if Status != 0 {
+				Note = "Couldn't write a new config.cby (cabpatch --new-config " + StyleTo + ")"
+				NoteBad = true
+				return
+			}
+		} else if !OnlyLogin {
+			F.write
+		}
+		Note = "Saved"
+		NoteBad = false
+		if cabpatch_running {
+			if Paper {
+				// (the wallpaper running stopped: Cabpatch starts the new one as it reads config.cby)
+				Kill.start "pkill -f '^cabbar wallpaper ' || pkill -f 'cabbar wallpaper'"
+				Kill.wait
+			}
+			str Said = cabpatch.run("reload").trim
+			if Said.length > 0 {
+				Note = "Saved, but Cabpatch says: " + Said.replace("\n", " ")
+				NoteBad = true
+			} else {
+				Note = "Saved: Cabpatch has read it again"
+			}
+		} else {
+			Note = "Saved: Cabpatch isn't running, so it'll be read when it starts"
+		}
+		str Keep = LoginPicture.copy
+		fresh
+		if Login {
+			LoginPicture = Keep
+			PasswordOpen = true
+			Field = F_PASSWORD
+			PasswordSaid = ""
+		}
+	}
+
+	void give_password {
+		if Password.length == 0 || Asking {
+			return
+		}
+		Asking = true
+		PasswordSaid = "Checking…"
+		// (sudo reads the password from its input: never in a command, a
+		// log, or anything printed)
+		str Command = "sudo -S -k -p '' cp -- '" + LoginPicture.replace("'", "'\\''") + "' /etc/greetd/current_background.jpg 2>&1"
+		Sudo.start Command
+		Sudo.write Password + "\n"
+		Sudo.end_input
+		Password = ""
+		C.redraw
+	}
+
+	void sudo_done {
+		Asking = false
+		int Status = Sudo.status
+		str Said = ""
+		while !Sudo.at_end {
+			str L = Sudo.read_line
+			if L.length > 0 {
+				Said = L.copy
+			}
+		}
+		if Status == 0 {
+			PasswordOpen = false
+			Field = F_NONE
+			LoginPicture = ""
+			PasswordSaid = ""
+			Note = "Saved, and the login screen has its new picture"
+			NoteBad = false
+			mark_wallpapers
+		} else if Said.contains("sudoers") || Said.contains("not allowed") {
+			PasswordSaid = "Your account can't change it (it isn't allowed sudo)."
+		} else if Said.contains("sudo: not found") || Said.contains("sudo: command not found") {
+			PasswordSaid = "sudo isn't installed here, so it can't be changed from here."
+		} else if Said.contains "No such file" {
+			PasswordSaid = "There's no /etc/greetd here: is greetd installed?"
+		} else {
+			PasswordSaid = "That password didn't work: try again."
+		}
+		C.redraw
+	}
+}
+
+int main int Argc, str Argv[] {
+	settings S
+	if Argc > 1 {
+		list str Names = {"looks", "background", "keys", "typing", "access"}
+		int P = (int)Names.find(Argv[1].lower)
+		S.Page = P >= 0 ? P : 0
+	}
+	S.run
+	// (what it last said, for its tests)
+	println "said:", S.Note
+	println "password asked:", S.PasswordOpen
+	return 0
+}
