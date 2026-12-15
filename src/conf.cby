@@ -1,0 +1,448 @@
+// conf.cby -- config.cby as lines, changed one at a time: what Cabsettings
+// reads its settings from and writes them back into. There's one config,
+// Cabpatch's own; a setting is the line that sets it (`cabpatch.gap 10`),
+// changed where it is, with what's round it (comments, your own lines)
+// left as it was. A setting with no line gets one, at the end of main,
+// before its `return 0`.
+
+use files
+use shell
+use directories
+
+// a call of Cabpatch's, as a line has it: "\tcabpatch.gap 10   // (pixels)"
+struct call_line {
+	str Indent         // the tabs before it
+	str Name           // "gap"
+	str Args           // "10", or "\"focused\", \"#89b4fa\""
+	str Comment        // what's after it, from the spaces before its // ("" for none)
+	bool Live          // not commented out
+}
+
+// a key, as config.cby binds it
+struct bind_line {
+	int Line           // which line
+	str KeysWritten    // as written: Mod + "+Return"
+	str Keys           // as it is: "Alt+Return"
+	str Does           // what it does, as Cabpatch takes it: "spawn foot"
+}
+
+// where config.cby is: ~/.config/cabpatch/config.cby (or
+// $XDG_CONFIG_HOME/cabpatch/config.cby), or $CABPATCH_CONFIG, which
+// Cabpatch sets for what it starts
+str conf.path {
+	if shell.has("CABPATCH_CONFIG") && shell.get("CABPATCH_CONFIG").length > 0 {
+		return shell.get "CABPATCH_CONFIG"
+	}
+	str Base = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	return Base + "/cabpatch/config.cby"
+}
+
+// where // starts a comment in Line, outside quotes (-1: none)
+long conf.comment_at const str &Line {
+	bool Quoted = false
+	long i = 0
+	while i < Line.length {
+		char Ch = Line[i]
+		if Quoted && Ch == '\\' {
+			i += 2
+			continue
+		}
+		if Ch == '"' {
+			Quoted = !Quoted
+		} else if !Quoted && Ch == '/' && i + 1 < Line.length && Line[i + 1] == '/' {
+			return i
+		}
+		i++
+	}
+	return -1
+}
+
+// Line as a call of Cabpatch's (Name "" if it isn't one); a commented one
+// ("// cabpatch.spawn_once ...") is read too, as not Live
+call_line conf.call_of const str &Line {
+	call_line C
+	C.Name = ""
+	C.Live = true
+	long i = 0
+	while i < Line.length && (Line[i] == '\t' || Line[i] == ' ') {
+		i++
+	}
+	C.Indent = Line[0 to i - 1]
+	str Rest = Line[i to]
+	if Rest.starts_with "// cabpatch." {
+		C.Live = false
+		Rest = Rest[3 to]
+	}
+	if !Rest.starts_with("cabpatch.") {
+		return C
+	}
+	long Space = 9
+	while Space < Rest.length && Rest[Space] != ' ' {
+		Space++
+	}
+	C.Name = Rest[9 to Space - 1]
+	str Tail = Space < Rest.length ? Rest[Space + 1 to] : ""
+	long At = conf.comment_at Tail
+	if At >= 0 && C.Live {
+		// (the comment kept, with the spaces before it)
+		long Start = At
+		while Start > 0 && (Tail[Start - 1] == ' ' || Tail[Start - 1] == '\t') {
+			Start--
+		}
+		C.Comment = Tail[Start to]
+		C.Args = Start > 0 ? Tail[0 to Start - 1] : ""
+	} else {
+		C.Args = Tail.trim
+	}
+	return C
+}
+
+// Args split at their commas (outside quotes), each trimmed
+list str conf.args const str &Args {
+	list str Out
+	bool Quoted = false
+	long From = 0
+	long i = 0
+	while i < Args.length {
+		char Ch = Args[i]
+		if Quoted && Ch == '\\' {
+			i += 2
+			continue
+		}
+		if Ch == '"' {
+			Quoted = !Quoted
+		} else if !Quoted && Ch == ',' {
+			Out.add Args[From to i - 1].trim
+			From = i + 1
+		}
+		i++
+	}
+	if From < Args.length {
+		Out.add Args[From to].trim
+	}
+	return Out
+}
+
+// a string literal's text ("\"a b\"" is a b); anything else as it is
+str conf.unquoted const str &Literal {
+	if Literal.length < 2 || Literal[0] != '"' || Literal[Literal.length - 1] != '"' {
+		return Literal.copy
+	}
+	str Out = ""
+	long i = 1
+	while i < Literal.length - 1 {
+		if Literal[i] == '\\' && i + 1 < Literal.length - 1 {
+			i++
+		}
+		Out += Literal[i to i]
+		i++
+	}
+	return Out
+}
+
+// Text as a string literal
+str conf.quoted const str &Text {
+	return "\"" + Text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+}
+
+object config_file {
+	str Path
+	list str Lines
+	bool EndsWithLine          // (the file ended with a line end: kept so)
+	str Before                 // as it was read: to tell whether it's changed since
+
+	// read from Path: false if it isn't there
+	bool read const str &From {
+		Path = From.copy
+		Lines.clear
+		if !files.exists(Path) {
+			return false
+		}
+		str Text = files.read Path
+		Before = Text.copy
+		EndsWithLine = Text.ends_with "\n"
+		Lines = Text.split "\n"
+		if EndsWithLine && Lines.length > 0 {
+			Lines.take_last
+		}
+		return true
+	}
+
+	// what it reads as now
+	str text {
+		str Out = Lines.join "\n"
+		return EndsWithLine ? Out + "\n" : Out
+	}
+
+	bool changed {
+		return text != Before
+	}
+
+	// written back, the file as it was kept beside it (config.cby.before-settings),
+	// once: whether it was
+	bool write {
+		str Kept = Path + ".before-settings"
+		if !files.exists(Kept) && files.exists(Path) {
+			files.copy Path, Kept
+		}
+		// (written beside it, then put in its place: a computer that stops
+		// half way leaves the old one, not half of the new)
+		str New = Path + ".new"
+		files.write New, text
+		files.rename New, Path
+		Before = text
+		return true
+	}
+
+	// the first live line calling cabpatch.Name (-1: none); with First given,
+	// the first whose first argument is First ("focused" of color)
+	int find const str &Name, const str &First {
+		for i in Lines.length {
+			call_line C = conf.call_of Lines[i]
+			if C.Live && C.Name == Name {
+				if First.length == 0 {
+					return (int)i
+				}
+				list str A = conf.args C.Args
+				if A.length > 0 && conf.unquoted(A[0]) == First {
+					return (int)i
+				}
+			}
+		}
+		return -1
+	}
+
+	// cabpatch.Name's arguments, as written ("" if it has no line)
+	str value const str &Name {
+		int I = find Name, ""
+		if I < 0 {
+			return ""
+		}
+		call_line C = conf.call_of Lines[I]
+		return C.Args.copy
+	}
+
+	// where a new line goes: before main's last `return 0` (else the end)
+	int end_of_main {
+		int At = (int)Lines.length
+		for i in Lines.length {
+			if Lines[i].trim == "return 0" && Lines[i].starts_with("\t") && !Lines[i].starts_with("\t\t") {
+				At = (int)i
+			}
+		}
+		return At
+	}
+
+	// line I with its arguments now Args (its comment kept)
+	void set_line int I, const str &Args {
+		call_line C = conf.call_of Lines[I]
+		Lines[I] = C.Indent + "cabpatch." + C.Name + " " + Args + C.Comment
+	}
+
+	// cabpatch.Name set to Args: its line changed, or one added
+	void set const str &Name, const str &Args {
+		int I = find Name, ""
+		if I >= 0 {
+			set_line I, Args
+			return
+		}
+		int At = end_of_main
+		Lines.insert At, "\tcabpatch." + Name + " " + Args
+	}
+
+	// a color ("focused"), as config.cby gives it ("" if it doesn't)
+	str color const str &Part {
+		int I = find "color", Part
+		if I < 0 {
+			return ""
+		}
+		call_line C = conf.call_of Lines[I]
+		list str A = conf.args C.Args
+		return A.length > 1 ? conf.unquoted(A[1]) : ""
+	}
+
+	void set_color const str &Part, const str &Color {
+		str Args = conf.quoted(Part) + ", " + conf.quoted(Color)
+		int I = find "color", Part
+		if I >= 0 {
+			set_line I, Args
+		} else {
+			int At = end_of_main
+			Lines.insert At, "\tcabpatch.color " + Args
+		}
+	}
+
+	// ---- the wallpaper: spawn_once "cabbar wallpaper PICTURE"
+
+	// the line that starts it, live or commented out (-1: none)
+	int wallpaper_line {
+		for i in Lines.length {
+			call_line C = conf.call_of Lines[i]
+			if C.Name == "spawn_once" && conf.unquoted(C.Args.trim).starts_with("cabbar wallpaper ") {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	// the picture behind the windows ("" for none)
+	str wallpaper {
+		int I = wallpaper_line
+		if I < 0 {
+			return ""
+		}
+		call_line C = conf.call_of Lines[I]
+		if !C.Live {
+			return ""
+		}
+		return conf.unquoted(C.Args.trim)[17 to]
+	}
+
+	void set_wallpaper const str &Picture {
+		str Line = "cabpatch.spawn_once " + conf.quoted("cabbar wallpaper " + Picture)
+		int I = wallpaper_line
+		if I >= 0 {
+			call_line C = conf.call_of Lines[I]
+			Lines[I] = C.Indent + Line + C.Comment
+		} else {
+			int At = end_of_main
+			Lines.insert At, "\t" + Line
+		}
+	}
+
+	// ---- keys
+
+	// a text's value, by its name: the last `str Name = "..."`,
+	// `const str NAME = "..."` or `Name = "..."` there is ("": none)
+	str text_named const str &Name {
+		str Out = ""
+		for L in Lines {
+			str T = L.trim
+			if T.starts_with "const " {
+				T = T[6 to]
+			}
+			if T.starts_with "str " {
+				T = T[4 to]
+			}
+			if !T.starts_with(Name + " = ") {
+				continue
+			}
+			str Rest = T[Name.length + 3 to]
+			long C = conf.comment_at Rest
+			if C >= 0 {
+				Rest = C > 0 ? Rest[0 to C - 1].trim : ""
+			}
+			if Rest.starts_with "\"" {
+				Out = conf.unquoted Rest
+			}
+		}
+		return Out
+	}
+
+	// the key held with the others (str Mod = "Alt")
+	str mod {
+		str M = text_named "Mod"
+		return M.length > 0 ? M : "Super"
+	}
+
+	int mod_line {
+		for i in Lines.length {
+			if Lines[i].trim.starts_with "str Mod = " {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	void set_mod const str &Key {
+		int I = mod_line
+		if I < 0 {
+			return
+		}
+		str L = Lines[I].copy
+		long At = L.find "str Mod = "
+		str Rest = L[At + 10 to]
+		long C = conf.comment_at Rest
+		str Comment = ""
+		if C >= 0 {
+			long Start = C
+			while Start > 0 && (Rest[Start - 1] == ' ' || Rest[Start - 1] == '\t') {
+				Start--
+			}
+			Comment = Rest[Start to]
+		}
+		Lines[I] = L[0 to At + 9] + conf.quoted(Key) + Comment
+	}
+
+	// Mod + "+d", "Super+b", or a name of a text: what it is
+	str worked_out const str &Written {
+		str Out = ""
+		list str Parts = Written.split " + "
+		for P in Parts {
+			str T = P.trim
+			if T.starts_with "\"" {
+				Out += conf.unquoted T
+			} else {
+				Out += text_named T
+			}
+		}
+		return Out
+	}
+
+	// the keys bound one to a line (those bound in a loop aren't here)
+	list bind_line binds {
+		list bind_line Out
+		for i in Lines.length {
+			call_line C = conf.call_of Lines[i]
+			if !C.Live || C.Name != "bind" {
+				continue
+			}
+			list str A = conf.args C.Args
+			if A.length != 2 {
+				continue
+			}
+			// (a loop's: its keys made from a variable it goes through)
+			if A[0].contains("Way") || A[0].contains("Key") {
+				continue
+			}
+			bind_line B
+			B.Line = (int)i
+			B.KeysWritten = A[0].copy
+			B.Keys = worked_out A[0]
+			B.Does = worked_out A[1]
+			Out.add B
+		}
+		return Out
+	}
+
+	// Keys ("Alt+Shift+f") as config.cby writes them: with Mod, if they're
+	// held with it
+	str keys_written const str &Keys {
+		str M = mod + "+"
+		if Keys.starts_with M {
+			return "Mod + " + conf.quoted("+" + Keys[M.length to])
+		}
+		return conf.quoted Keys
+	}
+
+	// the bind on line I given new keys
+	void set_bind_keys int I, const str &Keys {
+		call_line C = conf.call_of Lines[I]
+		list str A = conf.args C.Args
+		if A.length != 2 {
+			return
+		}
+		set_line I, keys_written(Keys) + ", " + A[1]
+	}
+
+	// a key of your own: Keys doing Does
+	void add_bind const str &Keys, const str &Does {
+		int At = end_of_main
+		str Line = "\tcabpatch.bind " + keys_written(Keys) + ", " + conf.quoted(Does)
+		Lines.insert At, Line
+	}
+
+	void remove_line int I {
+		Lines.remove_at I
+	}
+}
