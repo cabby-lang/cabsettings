@@ -5,7 +5,8 @@
 // Saving writes config.cby and has Cabpatch read it again.
 //
 //	cabsettings              its first page, Looks
-//	cabsettings background   another: looks, background, keys, typing, access
+//	cabsettings background   another: looks, background, keys, rules,
+//	                         screens, starting, typing, access
 //
 // The login screen's picture (greetd's, /etc/greetd/current_background.jpg)
 // is everyone's, so saving it asks for your password, and copies the
@@ -27,9 +28,12 @@ use local conf
 const int LOOKS = 0
 const int BACKGROUND = 1
 const int KEYS = 2
-const int TYPING = 3
-const int ACCESS = 4
-const int PAGES = 5
+const int RULES = 3
+const int SCREENS = 4
+const int STARTING = 5
+const int TYPING = 6
+const int ACCESS = 7
+const int PAGES = 8
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -51,6 +55,19 @@ const int Z_ADD_KEY = 16
 const int Z_NEW_KEYS = 17
 const int Z_SEARCH = 18
 const int Z_FOUND = 19
+const int Z_PSWATCH = 20       // the programs' look: a color (its name's, among look_colors)
+const int Z_PPALETTE = 21
+const int Z_LOOK_RESET = 22
+const int Z_RULE_OPT = 23      // Index: the rule's, times ten, and the option (rule_options)
+const int Z_RULE_DEL = 24
+const int Z_WORKSPACE = 25     // Index: the workspace (0: any)
+const int Z_APP = 26           // an open program's app id, for a rule
+const int Z_ADD_RULE = 27
+const int Z_SCREEN = 28
+const int Z_STEP = 29          // 0, 1: a smaller, bigger size; 2, 3: a slower, faster refresh
+const int Z_START_SWITCH = 30
+const int Z_START_DEL = 31
+const int Z_ADD_START = 32
 
 // the text fields
 const int F_NONE = 0
@@ -60,6 +77,9 @@ const int F_PASSWORD = 3
 const int F_LAYOUT = 4
 const int F_VARIANT = 5
 const int F_OPTIONS = 6
+const int F_HEX = 7
+const int F_APP = 8
+const int F_START = 9
 
 const double TOP = 52.0          // the top card's height
 const double SIDE = 230.0        // the pages' card's width
@@ -85,6 +105,95 @@ struct found {
 list str palette {
 	list str Out = {"#11111b", "#181825", "#1e1e2e", "#313244", "#45475a", "#89b4fa", "#74c7ec", "#94e2d5", "#a6e3a1", "#f9e2af", "#fab387", "#f38ba8", "#cba6f7", "#f5c2e7", "#cdd6f4", "#ffffff"}
 	return Out
+}
+
+// the colors offered for the programs' look: Catppuccin Mocha's, then
+// the minimal style's plainer ones
+list str look_palette {
+	list str Out = {"#11111b", "#181825", "#1e1e2e", "#313244", "#45475a", "#6c7086", "#a6adc8", "#cdd6f4", "#89b4fa", "#74c7ec", "#94e2d5", "#a6e3a1", "#f9e2af", "#fab387", "#f38ba8", "#cba6f7", "#000000", "#111111", "#1a1a1a", "#222222", "#333333", "#3a3a3a", "#444444", "#666666", "#999999", "#dddddd", "#ffffff", "#4c7899", "#285577", "#5faf5f", "#d7875f", "#d75f5f"}
+	return Out
+}
+
+// the look's colors a program's drawn with, as Cabpatch's look names them,
+// and as a person says them
+list str look_colors {
+	list str Out = {"background", "card", "field", "border", "track", "accent", "on_accent", "text", "subtext", "faint", "good", "needs_you", "danger", "warm"}
+	return Out
+}
+
+list str look_color_names {
+	list str Out = {"Window", "Cards", "Fields", "Edges", "Tracks", "Accent", "Text on the accent", "Text", "Quieter text", "Faint text", "Good", "Needs you", "Danger", "Warm"}
+	return Out
+}
+
+// a style's own look, as Cabpatch writes it (cabby-lang/cabpatch,
+// src/look.cby's look.preset: keep them in step): Name's value in it
+str look_preset const str &Style, const str &Name {
+	str Preset = Style == "cabby" ? "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af\nradius 8\ncard_radius 12\ngap 8\ncards yes" : "background #222222\ncard #222222\nfield #1a1a1a\nborder #3a3a3a\nbutton #333333\ntrack #444444\ntext #dddddd\nsubtext #999999\nfaint #666666\naccent #4c7899\non_accent #ffffff\ngood #5faf5f\nneeds_you #d7875f\ndanger #d75f5f\nwarm #d7af5f\nradius 0\ncard_radius 0\ngap 0\ncards no"
+	for L in Preset.split "\n" {
+		if L.starts_with Name + " " {
+			return L[Name.length + 1 to]
+		}
+	}
+	return ""
+}
+
+// a color as "#rrggbb" (or with its opacity, "#rrggbbaa")
+bool is_color const str &Text {
+	if Text.length != 7 && Text.length != 9 || Text[0] != '#' {
+		return false
+	}
+	for i in Text.length - 1 {
+		char Ch = Text[i + 1]
+		if !(Ch >= '0' && Ch <= '9' || Ch >= 'a' && Ch <= 'f' || Ch >= 'A' && Ch <= 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// a rule's options, as Cabpatch takes them, and as a person says them
+list str rule_options {
+	list str Out = {"float", "borderless", "headerless", "workspace", "follow"}
+	return Out
+}
+
+// a program started with Cabpatch, as a person says it
+str what_it_starts const str &Command {
+	if Command == "cabbar" {
+		return "The bar, with its launcher and control centre (cabbar)"
+	} else if Command.starts_with "cabbar minimal" {
+		return "The plain bar (cabbar)"
+	} else if Command.starts_with "cabbar wallpaper " {
+		return "The wallpaper (chosen on Background)"
+	} else if Command.starts_with "cabbar " {
+		return "cabbar's " + Command[7 to]
+	}
+	list str Words = Command.split " "
+	str Name = Words[0].copy
+	if Name == "swayidle" {
+		return "Locking, and the screen off, when it's left (swayidle)"
+	} else if Name == "nm-applet" {
+		return "The network's icon (nm-applet)"
+	} else if Name == "mako" || Name == "dunst" || Name == "swaync" {
+		return "Notifications (" + Name + ")"
+	} else if Name == "waybar" {
+		return "Waybar"
+	}
+	return Name.length > 0 ? Name[0 to 0].upper + Name[1 to] : Command.copy
+}
+
+// a screen, as Cabpatch says it (msg outputs), or config.cby places it
+struct screen_info {
+	str Name
+	double X           // where it is among the others, in the desktop's pixels
+	double Y
+	int Width          // its mode's: 2560 by 1440
+	int Height
+	str Hz             // its refresh: "144", "59.951" ("": as it is)
+	str Scale          // "1.5"
+	list str Modes     // "2560x1440@144"
+	str About          // its make and model
 }
 
 // a key as the gui names it ("alt+shift+f") as Cabpatch does ("Alt+Shift+f")
@@ -187,6 +296,19 @@ str what_it_does const str &Does {
 	return Does.copy
 }
 
+// Text as a regular expression matching just it
+str regex_quoted const str &Text {
+	str Out = ""
+	for i in Text.length {
+		str Ch = Text[i to i]
+		if "\\.^$*+?()[]{}|".contains Ch {
+			Out += "\\"
+		}
+		Out += Ch
+	}
+	return Out
+}
+
 object settings : gui.window {
 	gui.canvas C
 	config_file F
@@ -201,6 +323,9 @@ object settings : gui.window {
 	str StyleTo                 // a style to change to ("": none)
 	int Dragging = -1           // a slider held: its row
 	int PaletteFor = -1         // the swatch whose colors are open
+	int LooksPart               // 0 the windows' (Cabpatch's), 1 the programs'
+	int LookFor = -1            // the programs' color whose colors are open
+	str Hex                     // its color, typed
 	// Background
 	list str Pictures
 	list images.picture Thumbs
@@ -221,6 +346,27 @@ object settings : gui.window {
 	int KeysShown
 	str NewKeys                 // a key of your own
 	str Does
+	// Window rules
+	list rule_line Rules
+	int RulesFrom
+	int RulesShown
+	int WorkspaceFor = -1       // the rule whose workspaces are offered
+	list str OpenApps           // the programs with windows open, for a rule
+	str App                     // a new rule's program
+	// Screens
+	list screen_info Screens
+	bool ScreensLive            // as Cabpatch says (else as config.cby has them)
+	int Screen                  // the one chosen
+	int DraggingScreen = -1
+	double GrabX                // where on it it's held, in the desktop's pixels
+	double GrabY
+	double MapX                 // the screens' map: where the desktop's 0, 0 is, and its scale
+	double MapY
+	double MapScale = 1.0
+	// Starting up
+	list start_line Starts
+	list str Stopping           // programs turned off: stopped as it's saved
+	str NewStart
 	// Typing
 	str Layout
 	str Variant
@@ -271,6 +417,12 @@ object settings : gui.window {
 		Listening = -1
 		Clash = ""
 		LoginPicture = ""
+		Rules = F.rules
+		Starts = F.starts
+		Stopping.clear
+		WorkspaceFor = -1
+		LookFor = -1
+		read_screens
 		mark_wallpapers
 	}
 
@@ -401,12 +553,12 @@ object settings : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Keys", "Typing and mouse", "Accessibility"}
+		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Accessibility"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "keyboard", "mouse", "person"}
+		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "person"}
 		return Out
 	}
 
@@ -437,6 +589,12 @@ object settings : gui.window {
 			draw_background Mx, My, Mw, Mh
 		} else if Page == KEYS {
 			draw_keys Mx, My, Mw, Mh
+		} else if Page == RULES {
+			draw_rules Mx, My, Mw, Mh
+		} else if Page == SCREENS {
+			draw_screens Mx, My, Mw, Mh
+		} else if Page == STARTING {
+			draw_starting Mx, My, Mw, Mh
 		} else if Page == TYPING {
 			draw_typing Mx, My, Mw
 		} else {
@@ -585,7 +743,7 @@ object settings : gui.window {
 		double Share = (MouseX - Tx) / Tw
 		Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
 		int Least = Row == 4 ? 70 : 0
-		int Most = Row == 1 ? 24 : Row == 2 ? 30 : Row == 3 ? 8 : 100
+		int Most = Row == 1 || Row == 5 || Row == 7 ? 24 : Row == 2 ? 30 : Row == 3 ? 8 : Row == 6 ? 16 : 100
 		return Least + (int)(Share * (double)(Most - Least) + 0.5)
 	}
 
@@ -596,10 +754,17 @@ object settings : gui.window {
 		C.set_font "Sans Bold 20"
 		C.set_color TEXT
 		C.write X, My + 24.0, "Looks"
+		list str Parts = {"Windows", "Programs"}
+		segments Right, My + 2.0, 6, Parts, LooksPart
 		C.set_font "Sans 13"
 		C.set_color SUBTEXT
-		str Says = look.fitted C, "How windows and their tiles look. The preview changes as you go; your desktop, when you save.", W
+		str Says = LooksPart == 0 ? "How windows and their tiles look. The preview changes as you go; your desktop, when you save." : "How CabRider, Cabemu and the other Cabby programs are drawn."
+		Says = look.fitted C, Says, W
 		C.write X, My + 54.0, Says
+		if LooksPart == 1 {
+			draw_programs_look X, My, Right, Mh
+			return
+		}
 		double Y = My + 86.0
 		// style
 		row_line X, Y, W
@@ -635,17 +800,17 @@ object settings : gui.window {
 		Y += ROW
 		row_line X, Y, W
 		row_label X, Y, "Colours", "cabpatch.color \"focused\", \"" + color_or("focused", "#89b4fa") + "\" …"
-		list str Parts = {"background", "border", "focused", "header"}
+		list str Colored = {"background", "border", "focused", "header"}
 		list str Defaults = {"#11111b", "#313244", "#89b4fa", "#1e1e2e"}
 		for i in 4 {
 			double Sx = Right - 4.0 * 44.0 + 44.0 * (double)i + 10.0
-			str Col = color_or Parts[i], Defaults[i]
+			str Col = color_or Colored[i], Defaults[i]
 			C.set_color (int)i == PaletteFor ? TEXT : TRACK
 			C.fill_round_rectangle Sx, Y + 13.0, 34.0, 34.0, 8.0
 			C.set_color Col
 			C.fill_round_rectangle Sx + 2.0, Y + 15.0, 30.0, 30.0, 6.0
 			zone_at Sx, Y + 13.0, 34.0, 34.0, Z_SWATCH, (int)i
-			int Part = C.part "button", "The " + Parts[i] + " colour", Sx, Y + 13.0, 34.0, 34.0
+			int Part = C.part "button", "The " + Colored[i] + " colour", Sx, Y + 13.0, 34.0, 34.0
 			C.part_detail Part, Col
 		}
 		Y += ROW
@@ -654,7 +819,7 @@ object settings : gui.window {
 			list str Offered = palette
 			C.set_font "Sans 12"
 			C.set_color SUBTEXT
-			C.write X, Y + 8.0, "The " + Parts[PaletteFor] + " colour:"
+			C.write X, Y + 8.0, "The " + Colored[PaletteFor] + " colour:"
 			for i in Offered.length {
 				double Px = X + 150.0 + 30.0 * (double)i
 				C.set_color Offered[i]
@@ -664,6 +829,212 @@ object settings : gui.window {
 			}
 		}
 		draw_preview Right + 28.0, My + 24.0
+	}
+
+	// ---- the programs' look
+
+	// a value of the programs' look: config.cby's (cabpatch.look), or the style's
+	str look_of const str &Name {
+		str Own = conf.unquoted F.second("look", Name)
+		return Own.length > 0 ? Own : look_preset(style, Name)
+	}
+
+	int look_number const str &Name {
+		str V = look_of Name
+		return V.is_int ? V.to_int : 0
+	}
+
+	void set_look const str &Name, const str &Value {
+		F.set_second "look", Name, conf.quoted(Value)
+		changed "look " + Name
+	}
+
+	void draw_programs_look double X, double My, double Right, double Mh {
+		double W = Right - X
+		double Y = My + 86.0
+		bool Cards = look_of("cards") != "no" && look_of("cards") != "0"
+		row_line X, Y, W
+		row_label X, Y, "Their parts", "cabpatch.look \"cards\", \"" + look_of("cards") + "\""
+		list str Kinds = {"Cards, apart", "One window"}
+		segments Right, Y, 7, Kinds, Cards ? 0 : 1
+		Y += ROW
+		int Round = look_number "card_radius"
+		row_line X, Y, W
+		row_label X, Y, "Cards' corners", "cabpatch.look \"card_radius\", \"" + Round.text + "\""
+		slider Right, Y, 5, Round, 0, 24, Round.text + " px", "Cards' corners"
+		Y += ROW
+		int Small = look_number "radius"
+		row_line X, Y, W
+		row_label X, Y, "Buttons' and fields' corners", "cabpatch.look \"radius\", \"" + Small.text + "\""
+		slider Right, Y, 6, Small, 0, 16, Small.text + " px", "Buttons' and fields' corners"
+		Y += ROW
+		int Gap = look_number "gap"
+		row_line X, Y, W
+		row_label X, Y, "Gap between cards", "cabpatch.look \"gap\", \"" + Gap.text + "\""
+		slider Right, Y, 7, Gap, 0, 24, Gap.text + " px", "Gap between cards"
+		Y += ROW
+		list str Names = look_colors
+		row_line X, Y, W
+		row_label X, Y, "Colours", "cabpatch.look \"background\" …"
+		look_swatches Right, Y, 0, 7
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Text, and what things say", "cabpatch.look \"text\" …"
+		look_swatches Right, Y, 7, 14
+		Y += ROW
+		row_line X, Y, W
+		C.set_font "Sans 11"
+		C.set_color FAINT
+		str Said = "The colours, left to right: the window, cards, fields, edges, tracks, the accent, and text on it;"
+		C.write X, Y + 12.0, look.fitted(C, Said, W)
+		Said = "then text, quieter text, faint text, and good, needs you, danger and warm."
+		C.write X, Y + 28.0, look.fitted(C, Said, W)
+		// the preview, and the colors to choose from under it
+		double Px = Right + 28.0
+		draw_program_preview Px, My + 24.0
+		double Py = My + 296.0
+		if LookFor >= 0 {
+			list str Spoken = look_color_names
+			C.set_font "Sans Bold 11"
+			C.set_color SUBTEXT
+			C.write Px, Py, "COLOUR: " + Spoken[LookFor].upper
+			list str Offered = look_palette
+			str Now = look_of Names[LookFor]
+			for i in Offered.length {
+				double Sx = Px + 37.0 * (double)((int)i % 8)
+				double Sy = Py + 22.0 + 34.0 * (double)((int)i / 8)
+				if Offered[i] == Now.lower {
+					C.set_color TEXT
+					C.fill_round_rectangle Sx - 2.0, Sy - 2.0, 32.0, 32.0, 8.0
+				}
+				C.set_color Offered[i]
+				C.fill_round_rectangle Sx, Sy, 28.0, 28.0, 6.0
+				zone_at Sx, Sy, 28.0, 28.0, Z_PPALETTE, (int)i
+				C.part "button", Offered[i], Sx, Sy, 28.0, 28.0
+			}
+			C.set_font "Sans 11"
+			C.set_color SUBTEXT
+			C.write Px, Py + 170.0, "Or its own:"
+			str Typed = Field == F_HEX ? Hex.copy : Now.copy
+			text_field Px + 80.0, Py + 160.0, 220.0, F_HEX, Typed, "#89b4fa", "Its colour, as #rrggbb"
+		} else {
+			bool Own = F.find("look", "") >= 0
+			look.button C, Px, Py, 300.0, "As the style has it", Own ? BORDER : FIELD, Own ? TEXT : FAINT
+			zone_at Px, Py, 300.0, 32.0, Z_LOOK_RESET, 0
+			C.part "button", "The programs' look as the style has it", Px, Py, 300.0, 32.0
+			C.set_font "Sans 11"
+			C.set_color FAINT
+			C.write Px, Py + 42.0, Own ? "Your changes taken away: the style's own." : "It's the style's own, as it is."
+		}
+	}
+
+	// the colors From to To of look_colors, as swatches right-aligned to Right
+	void look_swatches double Right, double Y, int From, int To {
+		list str Names = look_colors
+		list str Said = look_color_names
+		for i in To - From {
+			int I = From + (int)i
+			double Sx = Right - 40.0 * (double)(To - From) + 40.0 * (double)i + 6.0
+			C.set_color I == LookFor ? TEXT : TRACK
+			C.fill_round_rectangle Sx, Y + 14.0, 32.0, 32.0, 8.0
+			str Col = look_of Names[I]
+			C.set_color is_color(Col) ? Col : "#000000"
+			C.fill_round_rectangle Sx + 2.0, Y + 16.0, 28.0, 28.0, 6.0
+			zone_at Sx, Y + 14.0, 32.0, 32.0, Z_PSWATCH, I
+			int Part = C.part "button", "The " + Said[I] + " colour", Sx, Y + 14.0, 32.0, 32.0
+			C.part_detail Part, Col
+		}
+	}
+
+	// a little program (a file browser), drawn in the look being chosen, at
+	// half its size
+	void draw_program_preview double X, double Y {
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "PREVIEW"
+		double Px = X
+		double Py = Y + 24.0
+		double Pw = 300.0
+		double Ph = 210.0
+		bool Cards = look_of("cards") != "no" && look_of("cards") != "0"
+		double R = (double)look_number("card_radius") / 2.0
+		double Rc = (double)look_number("radius") / 2.0
+		double G = (double)look_number("gap") / 2.0
+		str Back = look_of "background"
+		str Card = look_of "card"
+		str Edge = look_of "border"
+		// (a desktop behind it: the cards apart show it between them)
+		C.set_color "#5b6078"
+		C.fill_round_rectangle Px, Py, Pw, Ph, 10.0
+		double Wx = Px + 12.0
+		double Wy = Py + 12.0
+		double Ww = Pw - 24.0
+		double Wh = Ph - 24.0
+		double Top = 22.0
+		double Side = 74.0
+		if !Cards {
+			C.set_color Back
+			C.fill_rectangle (int)Wx, (int)Wy, (int)Ww, (int)Wh
+			C.set_color Edge
+			C.fill_rectangle (int)Wx, (int)(Wy + Top), (int)Ww, 1
+			C.fill_rectangle (int)(Wx + Side), (int)(Wy + Top), 1, (int)(Wh - Top)
+			G = 0.0
+		} else {
+			C.set_color Card
+			C.fill_round_rectangle Wx, Wy, Ww, Top, R
+			C.fill_round_rectangle Wx, Wy + Top + G, Side, Wh - Top - G, R
+			C.fill_round_rectangle Wx + Side + G, Wy + Top + G, Ww - Side - G, Wh - Top - G, R
+		}
+		C.set_font "Sans Bold 9"
+		C.set_color look_of("text")
+		C.write Wx + 8.0, Wy + 5.0, "Files"
+		// the places down the side, the first chosen
+		list str Places = {"Home", "Pictures", "Music"}
+		for i in 3 {
+			double Iy = Wy + Top + G + 6.0 + 18.0 * (double)i
+			if i == 0 {
+				C.set_color look_of("accent")
+				C.fill_round_rectangle Wx + 5.0, Iy, Side - 10.0, 15.0, Rc
+			}
+			C.set_font "Sans 8"
+			C.set_color i == 0 ? look_of("on_accent") : look_of("text")
+			C.write Wx + 11.0, Iy + 2.0, Places[i]
+		}
+		double Mx = Wx + Side + G + 8.0
+		double My = Wy + Top + G + 6.0
+		double Mw = Ww - Side - G - 16.0
+		C.set_color look_of("field")
+		C.fill_round_rectangle Mx, My, Mw, 16.0, Rc
+		C.set_font "Sans 8"
+		C.set_color look_of("faint")
+		C.write Mx + 6.0, My + 3.0, "Find a file"
+		C.set_color look_of("text")
+		C.write Mx, My + 24.0, "Holidays.jpg"
+		C.set_color look_of("subtext")
+		C.write Mx, My + 37.0, "2.4 MB · a picture"
+		// a switch, a track, what things say, a button
+		C.set_color look_of("accent")
+		C.fill_round_rectangle Mx, My + 56.0, 18.0, 10.0, 5.0
+		C.set_color look_of("on_accent")
+		C.fill_circle Mx + 13.0, My + 61.0, 3.5
+		C.set_color look_of("track")
+		C.fill_round_rectangle Mx + 26.0, My + 59.0, Mw - 26.0, 3.0, 1.5
+		C.set_color look_of("accent")
+		C.fill_round_rectangle Mx + 26.0, My + 59.0, (Mw - 26.0) * 0.6, 3.0, 1.5
+		list str Signs = {"good", "needs_you", "danger", "warm"}
+		for i in 4 {
+			C.set_color look_of(Signs[i])
+			C.fill_circle Mx + 4.0 + 14.0 * (double)i, My + 82.0, 4.0
+		}
+		C.set_color look_of("accent")
+		C.fill_round_rectangle Mx + Mw - 60.0, My + 76.0, 60.0, 18.0, Rc
+		C.set_color look_of("on_accent")
+		C.write Mx + Mw - 48.0, My + 79.0, "Open"
+		C.set_color look_of("border")
+		C.fill_rectangle (int)Mx, (int)(My + 104.0), (int)Mw, 1
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		C.write X, Py + Ph + 12.0, "Drawn in the look you're choosing."
 	}
 
 	// a little desktop, drawn from the same numbers Cabpatch uses
@@ -1004,6 +1375,753 @@ object settings : gui.window {
 		return Out
 	}
 
+	// ---- window rules
+
+	// a rule's words: "float workspace 3"; whether it has one ("workspace": any number)
+	bool rule_has const str &Options, const str &Word {
+		list str W = Options.split " "
+		return W.contains Word
+	}
+
+	// the workspace a rule sends its windows to (0: none)
+	int rule_workspace const str &Options {
+		list str W = Options.split " "
+		for i in W.length {
+			if W[i] == "workspace" && i + 1 < W.length && W[i + 1].is_int {
+				return W[i + 1].to_int
+			}
+		}
+		return 0
+	}
+
+	// a rule's options as a person says them
+	str rule_said const str &Options {
+		list str Out
+		if rule_has Options, "float" {
+			Out.add "floats"
+		}
+		if rule_has Options, "tile" {
+			Out.add "tiles"
+		}
+		if rule_has Options, "borderless" {
+			Out.add "no highlight round it"
+		}
+		if rule_has Options, "headerless" {
+			Out.add "no title"
+		}
+		int Ws = rule_workspace Options
+		if Ws > 0 {
+			Out.add "opens on workspace " + Ws.text + (rule_has(Options, "follow") ? ", and takes you there" : "")
+		}
+		if Out.length == 0 {
+			return "as any window"
+		}
+		str S = Out.join ", "
+		return S[0 to 0].upper + S[1 to]
+	}
+
+	// a chip: Words, lit if On, right-aligned to Right; its left edge
+	double chip double Right, double Y, const str &Words, bool On, int Kind, int Index, const str &Name {
+		C.set_font "Sans 12"
+		double Cw = C.text_width(Words) + 22.0
+		double Cx = Right - Cw
+		C.set_color On ? ACCENT : FIELD
+		C.fill_round_rectangle Cx, Y, Cw, 28.0, look.control_radius
+		C.set_color On ? ON_ACCENT : TEXT
+		C.write Cx + 11.0, Y + 7.0, Words
+		zone_at Cx, Y, Cw, 28.0, Kind, Index
+		int Part = C.part "toggle", Name, Cx, Y, Cw, 28.0
+		C.part_selected Part, On
+		return Cx
+	}
+
+	void draw_rules double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Window rules"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, look.fitted(C, "How a program's windows are treated, by its app id. A program can have more than one rule: they add up.", W)
+		double Y = My + 86.0
+		double Bottom = My + Mh - SAVE_BAR - 136.0
+		if Rules.length == 0 {
+			C.write X, Y + 10.0, "No rules yet: every window's tiled, with its highlight and title."
+		}
+		RulesShown = 0
+		for i in Rules.length {
+			if (int)i < RulesFrom {
+				continue
+			}
+			if Y + ROW > Bottom {
+				break
+			}
+			RulesShown++
+			str Opts = Rules[i].Options.copy
+			row_line X, Y, W
+			C.set_font "Mono 12"
+			C.set_color TEXT
+			C.write X, Y + 12.0, look.fitted(C, Rules[i].App, 240.0)
+			C.set_font "Sans 11"
+			C.set_color SUBTEXT
+			str Said = rule_said Opts
+			C.write X, Y + 34.0, look.fitted(C, Said, 300.0)
+			int R = (int)i * 10
+			// (×, then the options, right to left)
+			C.set_color FIELD
+			C.fill_round_rectangle Right - 28.0, Y + 17.0, 28.0, 28.0, look.control_radius
+			look.icon C, "close", Right - 22.0, Y + 23.0, 16.0, SUBTEXT
+			zone_at Right - 28.0, Y + 17.0, 28.0, 28.0, Z_RULE_DEL, (int)i
+			C.part "button", "Take away " + Rules[i].App + "'s rule", Right - 28.0, Y + 17.0, 28.0, 28.0
+			double At = Right - 38.0
+			int Ws = rule_workspace Opts
+			if (int)i == WorkspaceFor {
+				// the workspaces to choose from, in place of its options
+				for n in 11 {
+					int Number = 10 - (int)n
+					str Words = Number == 0 ? "None" : Number.text
+					At = chip(At, Y + 17.0, Words, Ws == Number, Z_WORKSPACE, Number, Number == 0 ? "No workspace of its own" : "Workspace " + Number.text) - 4.0
+				}
+				C.set_font "Sans 12"
+				C.set_color SUBTEXT
+				C.write At - C.text_width("Opens on") - 6.0, Y + 24.0, "Opens on"
+			} else {
+				if Ws > 0 {
+					At = chip(At, Y + 17.0, "Takes you there", rule_has(Opts, "follow"), Z_RULE_OPT, R + 4, "Takes you there") - 6.0
+				}
+				At = chip(At, Y + 17.0, Ws > 0 ? "Workspace " + Ws.text : "Any workspace", Ws > 0, Z_RULE_OPT, R + 3, "Its workspace") - 6.0
+				At = chip(At, Y + 17.0, "No title", rule_has(Opts, "headerless"), Z_RULE_OPT, R + 2, "No title") - 6.0
+				At = chip(At, Y + 17.0, "No highlight", rule_has(Opts, "borderless"), Z_RULE_OPT, R + 1, "No highlight") - 6.0
+				At = chip(At, Y + 17.0, "Floats", rule_has(Opts, "float"), Z_RULE_OPT, R, "Floats") - 6.0
+			}
+			Y += ROW
+		}
+		int Below = (int)Rules.length - RulesFrom - RulesShown
+		if Below > 0 {
+			C.set_font "Sans 11"
+			C.set_color FAINT
+			C.write X, Y + 4.0, Below.text + " more below (the wheel)"
+		}
+		// a rule of your own
+		double Ay = Bottom + 22.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Ay, "A RULE FOR ANOTHER PROGRAM"
+		str Typed = App.copy
+		text_field X, Ay + 20.0, 260.0, F_APP, Typed, "its app id: firefox", "A program's app id"
+		bool Ready = App.trim.length > 0
+		look.button C, X + 270.0, Ay + 22.0, 90.0, "Add it", Ready ? ACCENT : BORDER, Ready ? ON_ACCENT : FAINT
+		zone_at X + 270.0, Ay + 22.0, 90.0, 32.0, Z_ADD_RULE, 0
+		C.part "button", "Add a rule", X + 270.0, Ay + 22.0, 90.0, 32.0
+		C.set_font "Sans 11"
+		C.set_color SUBTEXT
+		if OpenApps.length > 0 {
+			C.write X, Ay + 70.0, "Open now:"
+			double Cx = X + 70.0
+			C.set_font "Sans 12"
+			for i in OpenApps.length {
+				double Cw = C.text_width(OpenApps[i]) + 20.0
+				if Cx + Cw > Right {
+					break
+				}
+				C.set_color FIELD
+				C.fill_round_rectangle Cx, Ay + 64.0, Cw, 26.0, look.control_radius
+				C.set_color TEXT
+				C.write Cx + 10.0, Ay + 70.0, OpenApps[i]
+				zone_at Cx, Ay + 64.0, Cw, 26.0, Z_APP, (int)i
+				C.part "button", OpenApps[i], Cx, Ay + 64.0, Cw, 26.0
+				Cx += Cw + 6.0
+			}
+		} else {
+			C.write X, Ay + 70.0, "A program's app id: cabpatch msg windows says each open window's."
+		}
+	}
+
+	// the programs with windows open (Cabpatch's msg windows: an app id a line)
+	void find_open_apps {
+		OpenApps.clear
+		if !cabpatch_running {
+			return
+		}
+		for L in cabpatch.run("windows").split "\n" {
+			list str W = L.split " "
+			if W.length > 0 && W[0].length > 0 && !OpenApps.contains(W[0]) {
+				OpenApps.add W[0].copy
+			}
+		}
+	}
+
+	// rule I with option O (rule_options') turned on or off
+	void rule_option int I, int O {
+		list str W = Rules[I].Options.split " "
+		list str Out
+		list str Names = rule_options
+		str Word = Names[O].copy
+		if O == 3 {
+			WorkspaceFor = WorkspaceFor == I ? -1 : I
+			return
+		}
+		bool Had = W.contains Word
+		// (and what it's the opposite of: float's tile, borderless's border)
+		str Opposite = Word == "float" ? "tile" : Word == "borderless" ? "border" : Word == "headerless" ? "header" : ""
+		for i in W.length {
+			if W[i].length > 0 && W[i] != Word && W[i] != Opposite {
+				Out.add W[i].copy
+			}
+		}
+		if !Had {
+			Out.add Word
+		}
+		set_rule_options I, Out.join(" ")
+	}
+
+	// rule I's options now Options (none: "border", as any window has, as
+	// Cabpatch wants one)
+	void set_rule_options int I, const str &Options {
+		str A = Rules[I].App.copy
+		F.set_rule Rules[I].Line, A, Options.trim.length > 0 ? Options.trim : "border"
+		Rules = F.rules
+		changed "rule " + A
+	}
+
+	// rule WorkspaceFor's windows opening on workspace N (0: wherever you are)
+	void rule_workspace_to int N {
+		int I = WorkspaceFor
+		WorkspaceFor = -1
+		if I < 0 {
+			return
+		}
+		list str W = Rules[I].Options.split " "
+		list str Out
+		long i = 0
+		while i < W.length {
+			if W[i] == "workspace" {
+				i += 2
+				continue
+			}
+			if W[i].length > 0 && !(N == 0 && W[i] == "follow") {
+				Out.add W[i].copy
+			}
+			i++
+		}
+		if N > 0 {
+			Out.add "workspace " + N.text
+		}
+		set_rule_options I, Out.join(" ")
+	}
+
+	void add_rule {
+		str A = App.trim
+		if A.length == 0 {
+			return
+		}
+		F.add_rule A, "border"
+		Rules = F.rules
+		App = ""
+		Field = F_NONE
+		// (shown, at the end)
+		int Most = (int)Rules.length - (RulesShown > 0 ? RulesShown : 1)
+		RulesFrom = Most > 0 ? Most : 0
+		changed "rule " + A
+	}
+
+	// ---- screens
+
+	// the screens: as Cabpatch says (msg outputs), with what config.cby
+	// changes in them; or, with no Cabpatch, as config.cby places them
+	void read_screens {
+		Screens.clear
+		ScreensLive = false
+		if cabpatch_running {
+			for L in cabpatch.run("outputs").split "\n" {
+				list str W = L.split " "
+				if W.length < 8 || !W[1].is_int || !W[2].is_int {
+					continue
+				}
+				screen_info Sc
+				Sc.Name = W[0].copy
+				Sc.X = W[1].to_double
+				Sc.Y = W[2].to_double
+				list str Now = W[6].split "@"
+				list str Size = Now[0].split "x"
+				Sc.Width = Size.length == 2 ? Size[0].to_int : W[3].to_int
+				Sc.Height = Size.length == 2 ? Size[1].to_int : W[4].to_int
+				Sc.Hz = Now.length > 1 ? Now[1].copy : ""
+				Sc.Scale = W[5].copy
+				if W[7] != "-" {
+					Sc.Modes = W[7].split ","
+				}
+				str About = ""
+				for i in W.length - 8 {
+					About = (About + " " + W[i + 8]).trim
+				}
+				Sc.About = About
+				Screens.add Sc
+				ScreensLive = true
+			}
+		}
+		// (config.cby's places, modes and scales, saved or not)
+		for i in F.Lines.length {
+			call_line Cl = conf.call_of F.Lines[i]
+			if !Cl.Live || (Cl.Name != "output" && Cl.Name != "output_mode" && Cl.Name != "output_scale") {
+				continue
+			}
+			list str A = conf.args Cl.Args
+			if A.length < 2 {
+				continue
+			}
+			str Name = conf.unquoted A[0]
+			int At = -1
+			for k in Screens.length {
+				if Screens[k].Name == Name {
+					At = (int)k
+				}
+			}
+			if At < 0 {
+				if ScreensLive {
+					// (one that isn't plugged in now)
+					continue
+				}
+				screen_info Sc
+				Sc.Name = Name.copy
+				Sc.Width = 1920
+				Sc.Height = 1080
+				Sc.Scale = "1"
+				Screens.add Sc
+				At = (int)Screens.length - 1
+			}
+			if Cl.Name == "output" && A.length == 3 {
+				Screens[At].X = A[1].to_double
+				Screens[At].Y = A[2].to_double
+			} else if Cl.Name == "output_mode" {
+				list str Now = conf.unquoted(A[1]).split "@"
+				list str Size = Now[0].split "x"
+				if Size.length == 2 && Size[0].is_int && Size[1].is_int {
+					Screens[At].Width = Size[0].to_int
+					Screens[At].Height = Size[1].to_int
+					Screens[At].Hz = Now.length > 1 ? Now[1].copy : ""
+				}
+			} else if Cl.Name == "output_scale" {
+				Screens[At].Scale = A[1].copy
+			}
+		}
+		Screen = Screen < (int)Screens.length ? Screen : 0
+	}
+
+	// a screen's size on the desktop: its mode's, less its scale
+	double laid_width int I {
+		double S = Screens[I].Scale.to_double
+		return (double)Screens[I].Width / (S > 0.0 ? S : 1.0)
+	}
+
+	double laid_height int I {
+		double S = Screens[I].Scale.to_double
+		return (double)Screens[I].Height / (S > 0.0 ? S : 1.0)
+	}
+
+	void draw_screens double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Screens"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		str Says = ScreensLive ? "Drag a screen to where it is beside the others; click one for its size, refresh and scale." : cabpatch_running ? "Cabpatch didn't say what screens there are (an older one?): these are as config.cby places them." : "Cabpatch isn't running, so these are as config.cby places them."
+		C.write X, My + 54.0, look.fitted(C, Says, W)
+		// the map: every screen, fitted in
+		double Ax = X
+		double Ay = My + 84.0
+		double Aw = W
+		double Ah = 230.0
+		C.set_color FIELD
+		C.fill_round_rectangle Ax, Ay, Aw, Ah, look.control_radius
+		if Screens.length == 0 {
+			C.set_color SUBTEXT
+			C.write Ax + 20.0, Ay + 20.0, "No screens: start Cabpatch, and they're shown here."
+			return
+		}
+		double Left = 1.0e9
+		double Top = 1.0e9
+		double Far = -1.0e9
+		double Low = -1.0e9
+		for i in Screens.length {
+			if DraggingScreen == (int)i {
+				continue
+			}
+			Left = Screens[i].X < Left ? Screens[i].X : Left
+			Top = Screens[i].Y < Top ? Screens[i].Y : Top
+			double Rx = Screens[i].X + laid_width((int)i)
+			double Ry = Screens[i].Y + laid_height((int)i)
+			Far = Rx > Far ? Rx : Far
+			Low = Ry > Low ? Ry : Low
+		}
+		if DraggingScreen < 0 || Screens.length == 1 {
+			if Screens.length == 1 {
+				Left = Screens[0].X
+				Top = Screens[0].Y
+				Far = Left + laid_width(0)
+				Low = Top + laid_height(0)
+			}
+			// (room round them for one to be dragged to any side)
+			double Wide = Far - Left
+			double High = Low - Top
+			double Room = Wide > High ? Wide : High
+			Room = Room * 0.25
+			double Fit = (Aw - 40.0) / (Wide + 2.0 * Room)
+			double Fit2 = (Ah - 40.0) / (High + 2.0 * Room * 0.5)
+			MapScale = Fit < Fit2 ? Fit : Fit2
+			MapX = Ax + Aw / 2.0 - (Left + Wide / 2.0) * MapScale
+			MapY = Ay + Ah / 2.0 - (Top + High / 2.0) * MapScale
+		}
+		for i in Screens.length {
+			double Sx = MapX + Screens[i].X * MapScale
+			double Sy = MapY + Screens[i].Y * MapScale
+			double Sw = laid_width((int)i) * MapScale
+			double Sh = laid_height((int)i) * MapScale
+			bool On = (int)i == Screen
+			C.set_color On ? ACCENT : BORDER
+			C.fill_round_rectangle Sx, Sy, Sw, Sh, 6.0
+			C.set_color CARD
+			C.fill_round_rectangle Sx + 2.0, Sy + 2.0, Sw - 4.0, Sh - 4.0, 5.0
+			if On {
+				C.set_color "@accent/20"
+				C.fill_round_rectangle Sx + 2.0, Sy + 2.0, Sw - 4.0, Sh - 4.0, 5.0
+			}
+			C.set_font "Sans Bold 12"
+			C.set_color TEXT
+			C.write Sx + 10.0, Sy + 8.0, look.fitted(C, Screens[i].Name, Sw - 16.0)
+			C.set_font "Sans 10"
+			C.set_color SUBTEXT
+			C.write Sx + 10.0, Sy + 26.0, look.fitted(C, Screens[i].Width.text + " × " + Screens[i].Height.text, Sw - 16.0)
+			zone_at Sx, Sy, Sw, Sh, Z_SCREEN, (int)i
+			int Part = C.part "toggle", Screens[i].Name, Sx, Sy, Sw, Sh
+			C.part_selected Part, On
+		}
+		// the one chosen
+		int I = Screen
+		double Y = Ay + Ah + 18.0
+		C.set_font "Sans Bold 15"
+		C.set_color TEXT
+		C.write X, Y, Screens[I].Name
+		double After = X + C.text_width(Screens[I].Name) + 12.0
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write After, Y + 3.0, Screens[I].About
+		Y += 30.0
+		str Mode = Screens[I].Width.text + "x" + Screens[I].Height.text + (Screens[I].Hz.length > 0 ? "@" + Screens[I].Hz : "")
+		row_line X, Y, W
+		row_label X, Y, "Size", "cabpatch.output_mode \"" + Screens[I].Name + "\", \"" + Mode + "\""
+		stepper Right, Y, 0, Screens[I].Width.text + " × " + Screens[I].Height.text, "Its size"
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Refresh", Screens[I].Modes.length == 0 ? "(this screen says none)" : "how many times a second it's drawn"
+		stepper Right, Y, 2, Screens[I].Hz.length > 0 ? Screens[I].Hz + " Hz" : "As it is", "Its refresh"
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Scale", "cabpatch.output_scale \"" + Screens[I].Name + "\", " + Screens[I].Scale
+		list str Scales = {"1", "1.25", "1.5", "1.75", "2"}
+		segments Right, Y, 8, Scales, (int)Scales.find(Screens[I].Scale)
+	}
+
+	// ‹ Shown ›, right-aligned to Right: Which's smaller (Which) and bigger (Which + 1)
+	void stepper double Right, double Y, int Which, const str &Shown, const str &Name {
+		C.set_font "Sans 13"
+		double Tw = 150.0
+		double Sx = Right - Tw - 64.0
+		C.set_color FIELD
+		C.fill_round_rectangle Sx, Y + 13.0, Tw + 64.0, 34.0, look.control_radius
+		look.button C, Sx + 2.0, Y + 14.0, 30.0, "‹", BORDER, TEXT
+		look.button C, Right - 32.0, Y + 14.0, 30.0, "›", BORDER, TEXT
+		C.set_color TEXT
+		C.write Sx + 32.0 + (Tw - C.text_width(Shown)) / 2.0, Y + 21.0, Shown
+		zone_at Sx + 2.0, Y + 14.0, 30.0, 32.0, Z_STEP, Which
+		zone_at Right - 32.0, Y + 14.0, 30.0, 32.0, Z_STEP, Which + 1
+		C.part "button", Name + ": smaller, now " + Shown, Sx + 2.0, Y + 14.0, 30.0, 32.0
+		C.part "button", Name + ": bigger, now " + Shown, Right - 32.0, Y + 14.0, 30.0, 32.0
+	}
+
+	// a mode's width, height and refresh in thousandths: to sort them by
+	double mode_size const str &Mode {
+		list str At = Mode.split "@"
+		list str Size = At[0].split "x"
+		return Size.length == 2 ? Size[0].to_double * Size[1].to_double : 0.0
+	}
+
+	// the chosen screen a step smaller or bigger (Which 0, 1), or slower or
+	// faster (2, 3), among its modes
+	void step_screen int Which {
+		int I = Screen
+		if I >= (int)Screens.length || Screens[I].Modes.length == 0 {
+			return
+		}
+		list str Modes = Screens[I].Modes.copy
+		str Size = Screens[I].Width.text + "x" + Screens[I].Height.text
+		if Which < 2 {
+			// the sizes, smallest first; the fastest of the next
+			list str Sizes
+			for M in Modes {
+				str S = M.split("@")[0].copy
+				if !Sizes.contains(S) {
+					Sizes.add S
+				}
+			}
+			int At = (int)Sizes.find(Size)
+			int Next = -1
+			double Now = mode_size Size
+			for k in Sizes.length {
+				double Sk = mode_size Sizes[k]
+				bool Fits = Which == 0 ? Sk < Now : Sk > Now
+				if Fits && (Next < 0 || (Which == 0 ? Sk > mode_size(Sizes[Next]) : Sk < mode_size(Sizes[Next]))) {
+					Next = (int)k
+				}
+			}
+			if Next < 0 || Next == At {
+				return
+			}
+			str Best = ""
+			double Fastest = -1.0
+			for M in Modes {
+				list str Parts = M.split "@"
+				if Parts[0] == Sizes[Next] && Parts.length > 1 && Parts[1].to_double > Fastest {
+					Fastest = Parts[1].to_double
+					Best = Parts[1].copy
+				}
+			}
+			list str Wh = Sizes[Next].split "x"
+			Screens[I].Width = Wh[0].to_int
+			Screens[I].Height = Wh[1].to_int
+			Screens[I].Hz = Best
+		} else {
+			double Now = Screens[I].Hz.to_double
+			str Best = ""
+			for M in Modes {
+				list str Parts = M.split "@"
+				if Parts[0] != Size || Parts.length < 2 {
+					continue
+				}
+				double Hz = Parts[1].to_double
+				bool Fits = Which == 2 ? Hz < Now : Hz > Now
+				if Fits && (Best.length == 0 || (Which == 2 ? Hz > Best.to_double : Hz < Best.to_double)) {
+					Best = Parts[1].copy
+				}
+			}
+			if Best.length == 0 {
+				return
+			}
+			Screens[I].Hz = Best
+		}
+		str Mode = Screens[I].Width.text + "x" + Screens[I].Height.text + (Screens[I].Hz.length > 0 ? "@" + Screens[I].Hz : "")
+		F.set_second "output_mode", Screens[I].Name, conf.quoted(Mode)
+		changed "screen " + Screens[I].Name
+		place_screens
+	}
+
+	void scale_screen int Choice {
+		list str Scales = {"1", "1.25", "1.5", "1.75", "2"}
+		int I = Screen
+		if I >= (int)Screens.length {
+			return
+		}
+		Screens[I].Scale = Scales[Choice].copy
+		F.set_second "output_scale", Screens[I].Name, Scales[Choice]
+		changed "screen " + Screens[I].Name
+		place_screens
+	}
+
+	// the screens' places written, so none overlaps another and the
+	// leftmost, topmost's at 0, 0: a screen made bigger or smaller keeps its
+	// neighbours beside it
+	void place_screens {
+		if Screens.length == 0 {
+			return
+		}
+		// (side by side, as they were, left to right: each one after those to its left)
+		list int Order
+		for i in Screens.length {
+			int At = 0
+			while At < (int)Order.length && Screens[Order[At]].X <= Screens[i].X {
+				At++
+			}
+			Order.insert At, (int)i
+		}
+		for k in Order.length {
+			int I = Order[k]
+			for j in k {
+				int O = Order[j]
+				if overlap I, O {
+					Screens[I].X = Screens[O].X + laid_width(O)
+				}
+			}
+		}
+		double Left = 1.0e9
+		double Top = 1.0e9
+		for Sc in Screens {
+			Left = Sc.X < Left ? Sc.X : Left
+			Top = Sc.Y < Top ? Sc.Y : Top
+		}
+		for i in Screens.length {
+			Screens[i].X = (double)(int)(Screens[i].X - Left + 0.5)
+			Screens[i].Y = (double)(int)(Screens[i].Y - Top + 0.5)
+			if Screens.length > 1 {
+				int Sx = (int)Screens[i].X
+				int Sy = (int)Screens[i].Y
+				F.set_second "output", Screens[i].Name, Sx.text + ", " + Sy.text
+			}
+		}
+	}
+
+	bool overlap int A, int B {
+		double Ax = Screens[A].X
+		double Ay = Screens[A].Y
+		double Bx = Screens[B].X
+		double By = Screens[B].Y
+		return Ax < Bx + laid_width(B) - 0.5 && Bx < Ax + laid_width(A) - 0.5 && Ay < By + laid_height(B) - 0.5 && By < Ay + laid_height(A) - 0.5
+	}
+
+	// the screen dragged, let go: put against the nearest side of another
+	// (and lined up with its edge, if it's near), not over any
+	void drop_screen {
+		int I = DraggingScreen
+		DraggingScreen = -1
+		if I < 0 || Screens.length < 2 {
+			return
+		}
+		double W = laid_width I
+		double H = laid_height I
+		double Px = Screens[I].X
+		double Py = Screens[I].Y
+		double BestX = Px
+		double BestY = Py
+		double BestOff = -1.0
+		for O in Screens.length {
+			if (int)O == I {
+				continue
+			}
+			double Ox = Screens[O].X
+			double Oy = Screens[O].Y
+			double Ow = laid_width((int)O)
+			double Oh = laid_height((int)O)
+			for Side in 4 {
+				double Cx = Px
+				double Cy = Py
+				if Side < 2 {
+					// left of it, right of it; up and down as near as it was, touching
+					Cx = Side == 0 ? Ox - W : Ox + Ow
+					Cy = Py < Oy - H + 1.0 ? Oy - H + 1.0 : Py > Oy + Oh - 1.0 ? Oy + Oh - 1.0 : Py
+					Cy = Cy - Oy < Oh * 0.08 && Cy - Oy > -Oh * 0.08 ? Oy : Cy
+					Cy = Cy + H - Oy - Oh < Oh * 0.08 && Cy + H - Oy - Oh > -Oh * 0.08 ? Oy + Oh - H : Cy
+				} else {
+					Cy = Side == 2 ? Oy - H : Oy + Oh
+					Cx = Px < Ox - W + 1.0 ? Ox - W + 1.0 : Px > Ox + Ow - 1.0 ? Ox + Ow - 1.0 : Px
+					Cx = Cx - Ox < Ow * 0.08 && Cx - Ox > -Ow * 0.08 ? Ox : Cx
+					Cx = Cx + W - Ox - Ow < Ow * 0.08 && Cx + W - Ox - Ow > -Ow * 0.08 ? Ox + Ow - W : Cx
+				}
+				Screens[I].X = Cx
+				Screens[I].Y = Cy
+				bool Clear = true
+				for k in Screens.length {
+					if (int)k != I && overlap(I, (int)k) {
+						Clear = false
+					}
+				}
+				double Off = (Cx - Px) * (Cx - Px) + (Cy - Py) * (Cy - Py)
+				if Clear && (BestOff < 0.0 || Off < BestOff) {
+					BestOff = Off
+					BestX = Cx
+					BestY = Cy
+				}
+			}
+		}
+		Screens[I].X = BestX
+		Screens[I].Y = BestY
+		place_screens
+		changed "screen " + Screens[I].Name
+	}
+
+	// ---- starting up
+
+	void draw_starting double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Starting up"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, look.fitted(C, "What starts with Cabpatch as you log in. One turned off is kept here, to turn on again.", W)
+		double Y = My + 86.0
+		double Bottom = My + Mh - SAVE_BAR - 100.0
+		for i in Starts.length {
+			if Y + ROW > Bottom {
+				break
+			}
+			bool On = Starts[i].Live
+			bool Paper = Starts[i].Command.starts_with "cabbar wallpaper "
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			C.set_color On ? TEXT : SUBTEXT
+			C.write X, Y + 12.0, look.fitted(C, what_it_starts(Starts[i].Command), W - 160.0)
+			C.set_font "Mono 9"
+			C.set_color FAINT
+			str Line = (On ? "" : "// ") + "cabpatch." + (Starts[i].Once ? "spawn_once " : "spawn ") + conf.quoted(Starts[i].Command)
+			C.write X, Y + 34.0, look.fitted(C, Line + (Starts[i].Once ? "" : "   (each time config.cby's read)"), W - 160.0)
+			look.switch C, Right - 82.0, Y + 20.0, On
+			zone_at Right - 100.0, Y + 10.0, 60.0, 40.0, Z_START_SWITCH, (int)i
+			int Part = C.part "switch", what_it_starts(Starts[i].Command), Right - 82.0, Y + 20.0, 36.0, 20.0
+			C.part_selected Part, On
+			if !Paper {
+				C.set_color FIELD
+				C.fill_round_rectangle Right - 28.0, Y + 17.0, 28.0, 28.0, look.control_radius
+				look.icon C, "close", Right - 22.0, Y + 23.0, 16.0, SUBTEXT
+				zone_at Right - 28.0, Y + 17.0, 28.0, 28.0, Z_START_DEL, (int)i
+				C.part "button", "Take away " + Starts[i].Command, Right - 28.0, Y + 17.0, 28.0, 28.0
+			}
+			Y += ROW
+		}
+		double Ay = Bottom + 22.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Ay, "START ANOTHER"
+		str Typed = NewStart.copy
+		text_field X, Ay + 20.0, 400.0, F_START, Typed, "a command: nm-applet --indicator", "A command to start"
+		bool Ready = NewStart.trim.length > 0
+		look.button C, X + 410.0, Ay + 22.0, 90.0, "Add it", Ready ? ACCENT : BORDER, Ready ? ON_ACCENT : FAINT
+		zone_at X + 410.0, Ay + 22.0, 90.0, 32.0, Z_ADD_START, 0
+		C.part "button", "Start it with Cabpatch", X + 410.0, Ay + 22.0, 90.0, 32.0
+	}
+
+	void start_switch int I {
+		bool On = !Starts[I].Live
+		str Command = Starts[I].Command.copy
+		F.set_live Starts[I].Line, On
+		Starts = F.starts
+		if On {
+			if Stopping.contains Command {
+				Stopping.remove_at Stopping.find(Command)
+			}
+		} else if !Stopping.contains(Command) {
+			Stopping.add Command.copy
+		}
+		changed "start " + Command
+	}
+
+	void add_start {
+		str Command = NewStart.trim
+		if Command.length == 0 {
+			return
+		}
+		F.add_start Command
+		Starts = F.starts
+		NewStart = ""
+		Field = F_NONE
+		changed "start " + Command
+	}
+
 	void draw_typing double Mx, double My, double Mw {
 		double X = Mx + 28.0
 		double Right = Mx + Mw - 28.0
@@ -1065,8 +2183,11 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Accessibility screen reader Orca"}
-		list int Pages = {LOOKS, LOOKS, LOOKS, LOOKS, LOOKS, LOOKS, LOOKS, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, TYPING, TYPING, ACCESS}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Accessibility screen reader Orca"}
+		// (the Looks page's: and which of its parts, the windows' or the programs')
+		int Windows = LOOKS + 100
+		int Programs = LOOKS + 200
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, ACCESS}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -1100,10 +2221,10 @@ object settings : gui.window {
 			C.write X + 14.0, Y + 13.0, Fd.Words
 			C.set_font "Sans 12"
 			C.set_color SUBTEXT
-			str On = "in " + Names[Fd.Page]
+			str On = "in " + Names[Fd.Page % 100] + (Fd.Page >= 100 ? (Fd.Page >= 200 ? ", the programs'" : ", the windows'") : "")
 			C.write X + Mw - 70.0 - C.text_width(On), Y + 14.0, On
 			zone_at X, Y, Mw - 56.0, 44.0, Z_FOUND, Fd.Page
-			C.part "button", Fd.Words + ", in " + Names[Fd.Page], X, Y, Mw - 56.0, 44.0
+			C.part "button", Fd.Words + ", " + On, X, Y, Mw - 56.0, 44.0
 			Y += 50.0
 		}
 	}
@@ -1193,16 +2314,68 @@ object settings : gui.window {
 		if Kind != Z_SWATCH && Kind != Z_PALETTE {
 			PaletteFor = -1
 		}
+		if Kind != Z_PSWATCH && Kind != Z_PPALETTE && !(Kind == Z_FIELD && I == F_HEX) {
+			LookFor = -1
+		}
+		if Kind != Z_RULE_OPT && Kind != Z_WORKSPACE {
+			WorkspaceFor = -1
+		}
 		if Kind != Z_KEYROW && Kind != Z_SWAP && Kind != Z_NEW_KEYS {
 			Listening = -1
 			Clash = ""
 		}
 		if Kind == Z_PAGE {
-			Page = I
-			Search = ""
+			go_to I
 		} else if Kind == Z_FOUND {
-			Page = I
-			Search = ""
+			go_to I
+		} else if Kind == Z_PSWATCH {
+			LookFor = LookFor == I ? -1 : I
+			Hex = ""
+		} else if Kind == Z_PPALETTE {
+			list str Names = look_colors
+			list str Offered = look_palette
+			set_look Names[LookFor], Offered[I]
+		} else if Kind == Z_LOOK_RESET {
+			if F.find("look", "") >= 0 {
+				F.remove_all "look", ""
+				changed "look"
+			}
+		} else if Kind == Z_RULE_OPT {
+			rule_option I / 10, I % 10
+		} else if Kind == Z_RULE_DEL {
+			str A = Rules[I].App.copy
+			F.remove_line Rules[I].Line
+			Rules = F.rules
+			RulesFrom = RulesFrom > 0 && RulesFrom >= (int)Rules.length ? RulesFrom - 1 : RulesFrom
+			changed "rule " + A
+		} else if Kind == Z_WORKSPACE {
+			rule_workspace_to I
+		} else if Kind == Z_APP {
+			App = OpenApps[I].copy
+			Field = F_APP
+		} else if Kind == Z_ADD_RULE {
+			add_rule
+		} else if Kind == Z_SCREEN {
+			Screen = I
+			if Screens.length > 1 {
+				DraggingScreen = I
+				GrabX = ((double)C.mouse_x - MapX) / MapScale - Screens[I].X
+				GrabY = ((double)C.mouse_y - MapY) / MapScale - Screens[I].Y
+			}
+		} else if Kind == Z_STEP {
+			step_screen I
+		} else if Kind == Z_START_SWITCH {
+			start_switch I
+		} else if Kind == Z_START_DEL {
+			str Command = Starts[I].Command.copy
+			F.remove_line Starts[I].Line
+			Starts = F.starts
+			if !Stopping.contains(Command) {
+				Stopping.add Command.copy
+			}
+			changed "start " + Command
+		} else if Kind == Z_ADD_START {
+			add_start
 		} else if Kind == Z_SEARCH {
 			Field = F_SEARCH
 		} else if Kind == Z_SEG {
@@ -1291,6 +2464,30 @@ object settings : gui.window {
 			F.set_mod Choice == 0 ? "Alt" : "Super"
 			Binds = F.binds
 			changed "mod"
+		} else if Row == 6 {
+			LooksPart = Choice
+			LookFor = -1
+			PaletteFor = -1
+		} else if Row == 7 {
+			set_look "cards", Choice == 0 ? "yes" : "no"
+		} else if Row == 8 {
+			scale_screen Choice
+		}
+	}
+
+	// the page shown: what it shows read again
+	void go_to int P {
+		// (a search's find on the Looks page says which part: 100 the
+		// windows', 200 the programs')
+		if P >= 100 {
+			LooksPart = P / 100 - 1
+		}
+		Page = P % 100
+		Search = ""
+		if Page == RULES {
+			find_open_apps
+		} else if Page == SCREENS && DraggingScreen < 0 {
+			read_screens
 		}
 	}
 
@@ -1305,6 +2502,12 @@ object settings : gui.window {
 		} else if Row == 3 {
 			F.set "border", Value.text
 			changed "border"
+		} else if Row == 5 {
+			set_look "card_radius", Value.text
+		} else if Row == 6 {
+			set_look "radius", Value.text
+		} else if Row == 7 {
+			set_look "gap", Value.text
 		} else if Row == 4 {
 			// (windows behind the one worked on, a little more see-through)
 			int Behind = Value - 4 < 60 ? 60 : Value - 4
@@ -1344,11 +2547,20 @@ object settings : gui.window {
 	void moved {
 		if Dragging >= 0 && gui.mouse_held {
 			slid Dragging, slider_value(Dragging, (double)C.mouse_x)
+		} else if DraggingScreen >= 0 && gui.mouse_held {
+			int I = DraggingScreen
+			Screens[I].X = ((double)C.mouse_x - MapX) / MapScale - GrabX
+			Screens[I].Y = ((double)C.mouse_y - MapY) / MapScale - GrabY
+			C.redraw
 		}
 	}
 
 	void let_go {
 		Dragging = -1
+		if DraggingScreen >= 0 {
+			drop_screen
+			C.redraw
+		}
 	}
 
 	void wheeled {
@@ -1358,12 +2570,17 @@ object settings : gui.window {
 		}
 		if (double)C.mouse_x < SIDE {
 			// (the pages, with the wheel over their card)
-			Page = Steps > 0.0 ? (Page > 0 ? Page - 1 : 0) : (Page < PAGES - 1 ? Page + 1 : Page)
+			go_to Steps > 0.0 ? (Page > 0 ? Page - 1 : 0) : (Page < PAGES - 1 ? Page + 1 : Page)
 		} else if Page == KEYS && Search.length == 0 {
 			int Most = (int)Binds.length - KeysShown
 			KeysFrom = Steps > 0.0 ? KeysFrom - 2 : KeysFrom + 2
 			KeysFrom = KeysFrom > Most ? Most : KeysFrom
 			KeysFrom = KeysFrom < 0 ? 0 : KeysFrom
+		} else if Page == RULES && Search.length == 0 {
+			int Most = (int)Rules.length - RulesShown
+			RulesFrom = Steps > 0.0 ? RulesFrom - 1 : RulesFrom + 1
+			RulesFrom = RulesFrom > Most ? Most : RulesFrom
+			RulesFrom = RulesFrom < 0 ? 0 : RulesFrom
 		}
 		C.redraw
 	}
@@ -1376,6 +2593,14 @@ object settings : gui.window {
 				F.set "keyboard", Now
 				changed "keyboard"
 			}
+		} else if Field == F_HEX && LookFor >= 0 {
+			str Col = Hex.trim.lower
+			Col = Col.starts_with("#") ? Col : "#" + Col
+			list str Names = look_colors
+			if is_color(Col) && Col != look_of(Names[LookFor]).lower {
+				set_look Names[LookFor], Col
+			}
+			Hex = ""
 		}
 		Field = F_NONE
 	}
@@ -1453,10 +2678,13 @@ object settings : gui.window {
 				} else if Field == F_SEARCH {
 					list found All = findable
 					if All.length > 0 {
-						Page = All[0].Page
-						Search = ""
+						go_to All[0].Page
 					}
 					Field = F_NONE
+				} else if Field == F_APP {
+					add_rule
+				} else if Field == F_START {
+					add_start
 				} else {
 					leave_field
 				}
@@ -1474,16 +2702,18 @@ object settings : gui.window {
 			C.redraw
 			return
 		}
-		if K == "escape" && PaletteFor >= 0 {
+		if K == "escape" && (PaletteFor >= 0 || LookFor >= 0 || WorkspaceFor >= 0) {
 			PaletteFor = -1
+			LookFor = -1
+			WorkspaceFor = -1
 		} else if K == "ctrl+f" {
 			Field = F_SEARCH
 		} else if K == "ctrl+z" && Changed.length > 0 {
 			fresh
 		} else if K == "up" || K == "ctrl+page_up" {
-			Page = Page > 0 ? Page - 1 : 0
+			go_to Page > 0 ? Page - 1 : 0
 		} else if K == "down" || K == "ctrl+page_down" {
-			Page = Page < PAGES - 1 ? Page + 1 : Page
+			go_to Page < PAGES - 1 ? Page + 1 : Page
 		}
 		C.redraw
 	}
@@ -1516,6 +2746,12 @@ object settings : gui.window {
 			return Variant.copy
 		} else if Field == F_OPTIONS {
 			return Options.copy
+		} else if Field == F_HEX {
+			return Hex.copy
+		} else if Field == F_APP {
+			return App.copy
+		} else if Field == F_START {
+			return NewStart.copy
 		}
 		return ""
 	}
@@ -1533,6 +2769,12 @@ object settings : gui.window {
 			Variant = T.copy
 		} else if Field == F_OPTIONS {
 			Options = T.copy
+		} else if Field == F_HEX {
+			Hex = T.copy
+		} else if Field == F_APP {
+			App = T.copy
+		} else if Field == F_START {
+			NewStart = T.copy
 		}
 	}
 
@@ -1563,12 +2805,31 @@ object settings : gui.window {
 		bool Paper = Changed.contains "wallpaper"
 		bool OnlyLogin = Changed.length == 1 && Login
 		if StyleTo.length > 0 {
+			// (the programs' look, as changed here: kept in the new one)
+			list str Looks
+			list str Values
+			for Ch in Changed {
+				if Ch.starts_with "look " {
+					str Name = Ch[5 to]
+					Values.add F.second("look", Name)
+					Looks.add Name
+				}
+			}
 			// (a style of its own: a new config.cby, Cabpatch's, yours kept)
 			int Status = shell.program_status({"cabpatch", "--new-config", StyleTo.copy})
 			if Status != 0 {
 				Note = "Couldn't write a new config.cby (cabpatch --new-config " + StyleTo + ")"
 				NoteBad = true
 				return
+			}
+			if Looks.length > 0 {
+				F.read conf.path
+				for i in Looks.length {
+					if Values[i].length > 0 {
+						F.set_second "look", Looks[i], Values[i]
+					}
+				}
+				F.write
 			}
 		} else if !OnlyLogin {
 			F.write
@@ -1579,6 +2840,12 @@ object settings : gui.window {
 			if Paper {
 				// (the wallpaper running stopped: Cabpatch starts the new one as it reads config.cby)
 				Kill.start "pkill -f '^cabbar wallpaper ' || pkill -f 'cabbar wallpaper'"
+				Kill.wait
+			}
+			// (what's turned off, stopped: the program run just so)
+			list str Stop = Stopping.copy
+			for Command in Stop {
+				Kill.start "pkill -x -f -- '" + regex_quoted(Command).replace("'", "'\\''") + "'"
 				Kill.wait
 			}
 			str Said = cabpatch.run("reload").trim
@@ -1651,9 +2918,12 @@ object settings : gui.window {
 int main int Argc, str Argv[] {
 	settings S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "keys", "typing", "access"}
+		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "access"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
+		if S.Page == RULES {
+			S.find_open_apps
+		}
 	}
 	S.run
 	// (what it last said, for its tests)

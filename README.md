@@ -28,11 +28,19 @@ config.cby) shows within a couple of seconds.
 
 ## The pages
 
-- **Looks**: Cabby style or minimal, the corners, the gap between windows,
-  the highlight round the focused one, how see-through windows are, the
-  animations, and the colours. A preview, drawn from the same numbers, shows
-  them as you go. (Changing the style writes a new `config.cby` in that
-  style, as `cabpatch --new-config` does, yours kept as `config.cby.old`.)
+- **Looks**, in two parts:
+  - *Windows*: Cabby style or minimal, the corners, the gap between windows,
+    the highlight round the focused one, how see-through windows are, the
+    animations, and the colours. A preview, drawn from the same numbers,
+    shows them as you go. (Changing the style writes a new `config.cby` in
+    that style, as `cabpatch --new-config` does, yours kept as
+    `config.cby.old`; the programs' look changed here goes with it.)
+  - *Programs*: the look CabRider, Cabemu, Cabview, cabbar and Cabsettings
+    itself are drawn with: cards apart or one window, the cards' corners,
+    buttons' and fields' corners, the gap between cards, and its fourteen
+    colours (from a palette, or typed as `#rrggbb`). Each is a
+    `cabpatch.look` line; "As the style has it" takes them all away. A
+    little program in the preview is drawn in it as you go.
 - **Background**: the pictures in `/usr/share/backgrounds`,
   `~/.config/backgrounds`, `~/Pictures/Wallpapers` and `~/Pictures`; pick
   one, then where it goes: your desktop (cabbar's wallpaper, started again
@@ -46,6 +54,19 @@ config.cby) shows within a couple of seconds.
   already offer to swap the two. Alt or Super, held with the others. A key
   of your own: its keys, and the command (`spawn firefox`). Keys bound in a
   loop (the arrows, 1 to 0) are changed in `config.cby` itself.
+- **Window rules**: each program's rule (`cabpatch.rule "firefox",
+  "workspace 3"`), its options as buttons: floats, no highlight, no title,
+  the workspace it opens on, and whether you're taken there. A rule for
+  another program: its app id typed, or one of those open now.
+- **Screens**: the screens as Cabpatch has them, on a map: drag one to
+  where it is beside the others (it's put against the nearest side), and
+  click one for its size, refresh and scale (`cabpatch.output`,
+  `cabpatch.output_mode`, `cabpatch.output_scale`; Cabpatch's `msg outputs`
+  says what they are). A screen made bigger keeps its neighbours beside it.
+- **Starting up**: what Cabpatch starts as you log in (`spawn_once` and
+  `spawn` lines): each can be turned off (its line commented out, kept to
+  turn on again, and the program stopped as it's saved), taken away, or
+  another added.
 - **Typing and mouse**: whether the keys go to the window the mouse is
   over, and the keyboard's layouts, variants and options (XKB's names:
   `us,gr`, `,polytonic`, `grp:ctrl_space_toggle`).
@@ -54,8 +75,8 @@ config.cby) shows within a couple of seconds.
 The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.
 
-`cabsettings background` (or `looks`, `keys`, `typing`, `access`) opens at
-that page. cabbar's control centre's Settings button opens it.
+`cabsettings background` (or `looks`, `keys`, `rules`, `screens`,
+`starting`, `typing`, `access`) opens at that page. cabbar's control centre's Settings button opens it.
 
 ## Building
 

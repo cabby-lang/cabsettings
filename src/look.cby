@@ -69,6 +69,8 @@ str look.icon_path const str &Name {
 		return "M8 6h8v12H8z M4 8v8 M20 8v8"
 	} else if Name == "looks" {
 		return "M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 9h18"
+	} else if Name == "rules" {
+		return "M3 4h18v16H3z M12 4v16 M12 12h9"
 	} else if Name == "mouse" {
 		return "M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z M12 6v4"
 	} else if Name == "person" {
