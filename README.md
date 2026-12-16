@@ -18,6 +18,14 @@ file (the one before is kept once, as `config.cby.before-settings`) and has
 Cabpatch read it again, as Alt+Shift+r does; if Cabpatch says something's
 wrong in it, the bar says what.
 
+## Its look
+
+It's drawn with the desktop's look (Cabby's, `~/.config/cabby/look`, which
+Cabpatch writes): in Cabpatch's Cabby style, cards apart and round, the
+desktop showing between them; in its minimal style, one window, square and
+plain. A change to the look (in Cabsettings, or `cabpatch.look` in
+config.cby) shows within a couple of seconds.
+
 ## The pages
 
 - **Looks**: Cabby style or minimal, the corners, the gap between windows,
@@ -51,7 +59,7 @@ that page. cabbar's control centre's Settings button opens it.
 
 ## Building
 
-Cabby 1.92.0 or newer, with SDL 3:
+Cabby 1.93.0 or newer, with SDL 3:
 
 ```
 make

@@ -63,7 +63,6 @@ const int F_OPTIONS = 6
 
 const double TOP = 52.0          // the top card's height
 const double SIDE = 230.0        // the pages' card's width
-const double GAP = 10.0          // between cards
 const double ROW = 62.0          // a setting's row
 const double SAVE_BAR = 64.0
 
@@ -240,6 +239,10 @@ object settings : gui.window {
 		set_title "Settings"
 		set_size 1180, 760
 		set_background "transparent"
+		// (the look's cards apart: the desktop round them; one window: edge to edge)
+		if !look.cards {
+			set_margin 0
+		}
 		C = add_canvas 0, 0
 		C.on_draw draw
 		C.on_click clicked
@@ -409,13 +412,13 @@ object settings : gui.window {
 
 	void draw {
 		Zones.clear
-		C.fill_with "transparent"
+		C.fill_with look.window_fill
 		double W = (double)C.width
 		double H = (double)C.height
 		draw_top W
 		draw_pages H
-		double Mx = SIDE + GAP
-		double My = TOP + GAP
+		double Mx = SIDE + look.gap
+		double My = TOP + look.gap
 		double Mw = W - Mx
 		double Mh = H - My
 		str Edge = has_focus ? ACCENT.copy : BORDER.copy
@@ -464,11 +467,11 @@ object settings : gui.window {
 		// the search
 		double Sx = W - 262.0
 		C.set_color FIELD
-		C.fill_round_rectangle Sx, 9.0, 250.0, 34.0, CONTROL_RADIUS
+		C.fill_round_rectangle Sx, 9.0, 250.0, 34.0, look.control_radius
 		if Field == F_SEARCH {
 			C.set_color ACCENT
 			C.set_line_width 1.5
-			C.round_rectangle Sx, 9.0, 250.0, 34.0, CONTROL_RADIUS
+			C.round_rectangle Sx, 9.0, 250.0, 34.0, look.control_radius
 		}
 		look.icon C, "search", Sx + 10.0, 17.0, 16.0, SUBTEXT
 		C.set_font "Sans 13"
@@ -481,7 +484,7 @@ object settings : gui.window {
 	}
 
 	void draw_pages double H {
-		double Y = TOP + GAP
+		double Y = TOP + look.gap
 		double Ph = H - Y
 		look.card_at C, 0.0, Y, SIDE, Ph
 		list str Names = page_names
@@ -491,7 +494,7 @@ object settings : gui.window {
 			bool On = (int)i == Page && Search.length == 0
 			if On {
 				C.set_color ACCENT
-				C.fill_round_rectangle 10.0, Ry, SIDE - 20.0, 44.0, CONTROL_RADIUS
+				C.fill_round_rectangle 10.0, Ry, SIDE - 20.0, 44.0, look.control_radius
 			}
 			str Ink = On ? ON_ACCENT.copy : TEXT.copy
 			look.icon C, Icons[i], 22.0, Ry + 12.0, 20.0, Ink
@@ -536,7 +539,7 @@ object settings : gui.window {
 		}
 		double X = Right - Total
 		C.set_color FIELD
-		C.fill_round_rectangle X, Y + 10.0, Total, 38.0, CONTROL_RADIUS
+		C.fill_round_rectangle X, Y + 10.0, Total, 38.0, look.control_radius
 		double At = X + 3.0
 		for i in Choices.length {
 			double Bw = C.text_width(Choices[i]) + 28.0
@@ -748,7 +751,7 @@ object settings : gui.window {
 				str Badge = (int)i == DesktopNow && (int)i == LoginNow ? "Desktop and login now" : (int)i == DesktopNow ? "Desktop now" : "Login now"
 				C.set_font "Sans 10"
 				double Bw = C.text_width(Badge) + 12.0
-				C.set_color "#11111bcc"
+				C.set_color "@background/80"
 				C.fill_round_rectangle Tx + 6.0, Ty + 6.0, Bw, 20.0, 5.0
 				C.set_color TEXT
 				C.write Tx + 12.0, Ty + 9.0, Badge
@@ -774,7 +777,7 @@ object settings : gui.window {
 		if Chosen >= 0 {
 			double Py = Ay + 172.0
 			draw_thumb Chosen, Ax, Py, 300.0, 168.0
-			C.set_color "#1e1e2ee6"
+			C.set_color "@card/90"
 			C.fill_round_rectangle Ax + 10.0, Py + 8.0, 280.0, 12.0, 6.0
 			C.fill_round_rectangle Ax + 90.0, Py + 70.0, 120.0, 34.0, 8.0
 			C.set_font "Sans 11"
@@ -885,7 +888,7 @@ object settings : gui.window {
 			C.part_detail Part, Binds[i].Keys
 			Y += 56.0
 			if Clash.length > 0 && ClashWith >= 0 && (int)i == Listening {
-				C.set_color "#fab3871f"
+				C.set_color "@needs_you/12"
 				C.fill_round_rectangle X, Y, W, 36.0, 8.0
 				look.icon C, "warning", X + 10.0, Y + 9.0, 18.0, NEEDS_YOU
 				C.set_font "Sans 12"
@@ -1139,7 +1142,7 @@ object settings : gui.window {
 	void draw_password double W, double H {
 		// (everything else dimmed under it, and nothing else clickable)
 		Zones.clear
-		C.set_color "#11111bb3"
+		C.set_color "@background/70"
 		C.fill_rectangle 0, 0, (int)W, (int)H
 		double Dw = 440.0
 		double Dh = 250.0
