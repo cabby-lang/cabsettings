@@ -8,6 +8,8 @@
 #
 #   tests/run.sh ./cabsettings [where-to-put-the-pictures]
 set -eu
+# (the Cabby style's look, whatever this computer's is: tests/look)
+export CABBY_LOOK="$(cd "$(dirname "$0")" && pwd)/look"
 APP=${1:-./cabsettings}
 case $APP in /*) ;; *) APP=$PWD/$APP ;; esac
 SHOTS=${2:-}
@@ -49,7 +51,7 @@ fresh
 window keys "$(shot keys) press 1 488 178; press-key Alt+B; wait 50; $(shot keys-changed) press-key Ctrl+S; wait 50;" >/dev/null
 grep -q 'cabpatch.bind Mod + "+b", "spawn " + Terminal' "$CONFIG" || fail "a key changed: $(grep 'Terminal$' "$CONFIG")"
 fresh
-out=$(window keys "press 1 488 178; press-key Alt+D; wait 50; $(shot keys-clash) press 1 748 236; wait 50; press-key Ctrl+S; wait 50;")
+out=$(window keys "press 1 488 178; press-key Alt+D; wait 50; $(shot keys-clash) press 1 741 219; wait 50; press-key Ctrl+S; wait 50;")
 grep -q 'cabpatch.bind Mod + "+d", "spawn " + Terminal' "$CONFIG" && grep -q 'cabpatch.bind Mod + "+Return", PROGRAMS' "$CONFIG" || fail "a clash, swapped: $(grep 'PROGRAMS$\|Terminal$' "$CONFIG")"
 echo "ok   Keys: new keys for one, and a clash swapped"
 
