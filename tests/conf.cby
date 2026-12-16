@@ -60,6 +60,50 @@ int main {
 	G.set_wallpaper "/tmp/x.png"
 	check G.Lines[W] == "\tcabpatch.spawn_once \"cabbar wallpaper /tmp/x.png\"", "set where the example was"
 
+	// the programs' look: cabpatch.look "accent", "#f5c2e7"
+	config_file L
+	L.read "tests/config.cby"
+	check L.second("look", "accent") == "", "no look of its own yet"
+	L.set_second "look", "accent", conf.quoted("#f5c2e7")
+	L.set_second "look", "card_radius", conf.quoted("6")
+	L.set_second "look", "accent", conf.quoted("#a6e3a1")
+	check conf.unquoted(L.second("look", "accent")) == "#a6e3a1", "a look's color, changed where it was: " + L.second("look", "accent")
+	check L.text.contains("\tcabpatch.look \"accent\", \"#a6e3a1\"\n\tcabpatch.look \"card_radius\", \"6\"\n\treturn 0"), "a line each, before main's return"
+	int End = L.end_of_main
+	L.Lines.insert End, "\t// cabpatch.look \"accent\", \"#f5c2e7\""
+	L.remove_all "look", ""
+	check !L.text.contains("\tcabpatch.look"), "the look as the style has it: its lines gone"
+	check L.text.contains("// cabpatch.look"), "but not the commented example"
+
+	// rules
+	list rule_line Rules = L.rules
+	check Rules.length == 4 && Rules[0].App == "cabrider" && Rules[0].Options == "borderless headerless", "the rules: " + Rules.length.text
+	L.set_rule Rules[3].Line, "floating_terminal", "float workspace 2"
+	check L.text.contains("\tcabpatch.rule \"floating_terminal\", \"float workspace 2\""), "a rule changed"
+	check L.text.contains("\tcabpatch.rule \"cabemu\", \"borderless headerless\"      // (Cabemu"), "another's comment kept"
+	L.add_rule "firefox", "workspace 3 follow"
+	check L.rules.length == 5 && L.rules[4].Options == "workspace 3 follow", "a rule added"
+	L.remove_line L.rules[4].Line
+	check L.rules.length == 4, "and taken away"
+
+	// programs started with it
+	list start_line Starts = L.starts
+	check Starts.length == 2 && Starts[1].Command == "cabbar" && Starts[1].Once && Starts[1].Live, "what starts with it: " + Starts.length.text
+	L.set_live Starts[1].Line, false
+	check L.text.contains("\t// cabpatch.spawn_once \"cabbar\"\n") && !L.starts[1].Live, "one turned off: commented out"
+	L.set_live Starts[1].Line, true
+	check L.text.contains("\tcabpatch.spawn_once \"cabbar\"\n") && L.starts[1].Live, "and on again"
+	L.add_start "nm-applet --indicator"
+	check L.starts.length == 3 && L.starts[2].Command == "nm-applet --indicator", "one added"
+
+	// screens
+	L.set_second "output", "HDMI-A-1", "1920, 0"
+	L.set_second "output_mode", "HDMI-A-1", conf.quoted("2560x1440@144")
+	L.set_second "output_scale", "eDP-1", "1.5"
+	check L.text.contains("\tcabpatch.output \"HDMI-A-1\", 1920, 0\n\tcabpatch.output_mode \"HDMI-A-1\", \"2560x1440@144\"\n\tcabpatch.output_scale \"eDP-1\", 1.5\n"), "a screen's place, mode and scale"
+	L.set_second "output", "HDMI-A-1", "0, 1080"
+	check L.second("output_scale", "eDP-1") == "1.5" && L.value("output") == "\"HDMI-A-1\", 0, 1080", "read, and moved: " + L.value("output")
+
 	// written, and read back the same
 	files.write "/tmp/cabsettings-test.cby", F.text
 	config_file H

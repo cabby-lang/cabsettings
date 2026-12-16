@@ -4,7 +4,11 @@
 #  1. config.cby's lines read and changed (tests/conf.cby, on tests/config.cby,
 #     Cabpatch's Cabby style's);
 #  2. its window, run by a script on a copy of it: a slider, a picture, a
-#     key, the keyboard's layouts, each saved and found in the file.
+#     key, the keyboard's layouts, each saved and found in the file;
+#  3. and with a pretend Cabpatch running (tests/fake_cabpatch.py), saying
+#     what screens and windows there are: the programs' look, window rules,
+#     the screens, and what starts with it, saved, and Cabpatch told to
+#     read them again.
 #
 #   tests/run.sh ./cabsettings [where-to-put-the-pictures]
 set -eu
@@ -66,3 +70,56 @@ echo "$out" | grep -q "password asked: true" || fail "the login screen's picture
 grep -q 'hills-2.png' "$CONFIG" || fail "the desktop's saved before it's asked"
 echo "$out" | grep -q secret && fail "the password said: $out"
 echo "ok   Background: the login screen's picture asks for the password (and it's never said)"
+
+# ---- 3. with a pretend Cabpatch, listening as Cabpatch does
+export CABPATCH_SOCKET=$WORK/cabpatch.sock
+TOLD=$WORK/told
+python3 "$HERE/fake_cabpatch.py" "$CABPATCH_SOCKET" "$TOLD" &
+FAKE=$!
+trap 'kill $FAKE 2>/dev/null; rm -rf "$WORK"' EXIT
+n=0
+until [ -S "$CABPATCH_SOCKET" ]; do
+	[ "$n" -lt 50 ] || fail "the pretend Cabpatch didn't start"
+	sleep 0.1
+	n=$((n + 1))
+done
+# (a program turned off is stopped with pkill: here, only said)
+mkdir -p "$WORK/bin"
+printf '#!/bin/sh
+echo "pkill $*" >>"%s/stopped"
+' "$WORK" >"$WORK/bin/pkill"
+chmod +x "$WORK/bin/pkill"
+export PATH=$WORK/bin:$PATH
+
+fresh
+: >"$TOLD"
+out=$(window looks "press 1 750 91; wait 50; press 1 742 424; wait 50; $(shot programs) press 1 1064 426; press 1 760 175; wait 50; $(shot programs-changed) press-key Ctrl+S; wait 50;")
+grep -q '^	cabpatch.look "accent", "#f38ba8"$' "$CONFIG" || fail "the programs' accent: $(grep look "$CONFIG")"
+grep -q '^	cabpatch.look "cards", "no"$' "$CONFIG" || fail "the programs' cards, one window: $(grep look "$CONFIG")"
+grep -q '^reload$' "$TOLD" || fail "Cabpatch told to read it again: $(cat "$TOLD")"
+echo "$out" | grep -q "said: Saved: Cabpatch has read it again" || fail "said so: $out"
+echo "ok   Looks, the programs': a colour and their cards, saved, and Cabpatch told"
+
+fresh
+window rules "$(shot rules) press 1 769 176; press 1 365 634; press 1 581 595; wait 50; $(shot rules-changed) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.rule "cabrider", "borderless headerless float"$' "$CONFIG" || fail "a rule's option: $(grep rule "$CONFIG")"
+grep -q '^	cabpatch.rule "firefox", "border"$' "$CONFIG" || fail "a rule for a program open now: $(grep rule "$CONFIG")"
+fresh
+window rules "press 1 1033 176; wait 50; $(shot rules-workspaces) press 1 1004 176; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.rule "cabrider", "borderless headerless workspace ' "$CONFIG" || fail "a rule's workspace: $(grep rule "$CONFIG")"
+echo "ok   Window rules: an option, a workspace, and a rule for a program that's open"
+
+fresh
+window screens "press 1 908 575; wait 50; press 1 748 258; wait 50; press 1 940 451; wait 50; $(shot screens) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.output_scale "eDP-1", 1$' "$CONFIG" || fail "a screen's scale: $(grep output "$CONFIG")"
+grep -q '^	cabpatch.output_mode "HDMI-A-1", "1920x1080@60"$' "$CONFIG" || fail "a screen's size, smaller: $(grep output "$CONFIG")"
+grep -q '^	cabpatch.output "eDP-1", 0, 0$' "$CONFIG" && grep -q '^	cabpatch.output "HDMI-A-1", 1920, 0$' "$CONFIG" || fail "the screens beside each other, the bigger one's neighbour moved along: $(grep output "$CONFIG")"
+echo "ok   Screens: a scale and a size, and their places kept beside each other"
+
+fresh
+rm -f "$WORK/stopped"
+window starting "press 1 1058 228; press 1 300 632; text nm-applet --indicator; press-key Return; wait 50; $(shot starting) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	// cabpatch.spawn_once "cabbar"$' "$CONFIG" || fail "one turned off: $(grep spawn "$CONFIG")"
+grep -q '^	cabpatch.spawn_once "nm-applet --indicator"$' "$CONFIG" || fail "one added: $(grep spawn "$CONFIG")"
+grep -q "pkill -x -f -- cabbar" "$WORK/stopped" || fail "the one turned off, stopped: $(cat "$WORK/stopped" 2>/dev/null)"
+echo "ok   Starting up: one turned off (and stopped), one added"

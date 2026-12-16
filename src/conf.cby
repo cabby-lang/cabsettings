@@ -18,6 +18,22 @@ struct call_line {
 	bool Live          // not commented out
 }
 
+// a program's rule, as config.cby gives it: cabpatch.rule "firefox", "workspace 3"
+struct rule_line {
+	int Line
+	str App            // "firefox"
+	str Options        // "workspace 3 follow"
+}
+
+// a program started with Cabpatch: cabpatch.spawn_once "cabbar" (or
+// spawn, each time config.cby's read), on or commented out
+struct start_line {
+	int Line
+	str Command        // "cabbar"
+	bool Once
+	bool Live
+}
+
 // a key, as config.cby binds it
 struct bind_line {
 	int Line           // which line
@@ -270,6 +286,117 @@ object config_file {
 			int At = end_of_main
 			Lines.insert At, "\tcabpatch.color " + Args
 		}
+	}
+
+	// ---- settings with a name first: cabpatch.look "accent", "#f5c2e7";
+	// cabpatch.output_scale "eDP-1", 1.5
+
+	// cabpatch.Name First's second argument, as written ("" if it has no line)
+	str second const str &Name, const str &First {
+		int I = find Name, First
+		if I < 0 {
+			return ""
+		}
+		call_line C = conf.call_of Lines[I]
+		list str A = conf.args C.Args
+		return A.length > 1 ? A[1].copy : ""
+	}
+
+	// cabpatch.Name First's arguments after it now Rest ("\"#ff0000\"", "1920, 0"):
+	// its line changed, or one added
+	void set_second const str &Name, const str &First, const str &Rest {
+		str Args = conf.quoted(First) + ", " + Rest
+		int I = find Name, First
+		if I >= 0 {
+			set_line I, Args
+		} else {
+			int At = end_of_main
+			Lines.insert At, "\tcabpatch." + Name + " " + Args
+		}
+	}
+
+	// every live cabpatch.Name line taken away (with First, only First's)
+	void remove_all const str &Name, const str &First {
+		int I = find Name, First
+		while I >= 0 {
+			Lines.remove_at I
+			I = find Name, First
+		}
+	}
+
+	// ---- rules: cabpatch.rule "firefox", "workspace 3"
+
+	// the rules given one to a line, with their app and options written out
+	// (one made in a loop, from a variable, isn't here)
+	list rule_line rules {
+		list rule_line Out
+		for i in Lines.length {
+			call_line C = conf.call_of Lines[i]
+			if !C.Live || C.Name != "rule" {
+				continue
+			}
+			list str A = conf.args C.Args
+			if A.length != 2 || !A[0].starts_with("\"") || !A[1].starts_with("\"") {
+				continue
+			}
+			rule_line R
+			R.Line = (int)i
+			R.App = conf.unquoted A[0]
+			R.Options = conf.unquoted A[1]
+			Out.add R
+		}
+		return Out
+	}
+
+	void set_rule int I, const str &App, const str &Options {
+		set_line I, conf.quoted(App) + ", " + conf.quoted(Options)
+	}
+
+	void add_rule const str &App, const str &Options {
+		int At = end_of_main
+		Lines.insert At, "\tcabpatch.rule " + conf.quoted(App) + ", " + conf.quoted(Options)
+	}
+
+	// ---- programs started with Cabpatch: spawn_once and spawn
+
+	list start_line starts {
+		list start_line Out
+		for i in Lines.length {
+			call_line C = conf.call_of Lines[i]
+			if C.Name != "spawn_once" && C.Name != "spawn" {
+				continue
+			}
+			str A = C.Args.trim
+			// (one written as a string: not one made from a variable)
+			if !A.starts_with("\"") || !A.ends_with("\"") || conf.args(A).length != 1 {
+				continue
+			}
+			start_line St
+			St.Line = (int)i
+			St.Command = conf.unquoted A
+			St.Once = C.Name == "spawn_once"
+			St.Live = C.Live
+			Out.add St
+		}
+		return Out
+	}
+
+	// line I commented out ("// cabpatch.spawn_once ..."), or on again
+	void set_live int I, bool On {
+		call_line C = conf.call_of Lines[I]
+		if C.Name.length == 0 || C.Live == On {
+			return
+		}
+		if On {
+			Lines[I] = C.Indent + "cabpatch." + C.Name + " " + C.Args
+		} else {
+			Lines[I] = C.Indent + "// cabpatch." + C.Name + " " + C.Args.trim + C.Comment
+		}
+	}
+
+	void add_start const str &Command {
+		int At = end_of_main
+		Lines.insert At, "\tcabpatch.spawn_once " + conf.quoted(Command)
 	}
 
 	// ---- the wallpaper: spawn_once "cabbar wallpaper PICTURE"
