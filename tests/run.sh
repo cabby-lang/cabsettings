@@ -71,6 +71,12 @@ grep -q 'hills-2.png' "$CONFIG" || fail "the desktop's saved before it's asked"
 echo "$out" | grep -q secret && fail "the password said: $out"
 echo "ok   Background: the login screen's picture asks for the password (and it's never said)"
 
+fresh
+window typing "press 1 969 540; press 1 872 480; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.cursor "default", 32$' "$CONFIG" || fail "the cursor's size: $(grep cursor "$CONFIG")"
+grep -q '^	cabpatch.natural_scrolling true$' "$CONFIG" || fail "natural scrolling: $(grep natural "$CONFIG")"
+echo "ok   the mouse: natural scrolling, and the cursor's size"
+
 # ---- 3. with a pretend Cabpatch, listening as Cabpatch does
 export CABPATCH_SOCKET=$WORK/cabpatch.sock
 TOLD=$WORK/told

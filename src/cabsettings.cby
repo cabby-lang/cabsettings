@@ -367,6 +367,8 @@ object settings : gui.window {
 	list start_line Starts
 	list str Stopping           // programs turned off: stopped as it's saved
 	str NewStart
+	// the mouse: the cursor themes there are
+	list str CursorThemes
 	// Typing
 	str Layout
 	str Variant
@@ -419,6 +421,7 @@ object settings : gui.window {
 		LoginPicture = ""
 		Rules = F.rules
 		Starts = F.starts
+		CursorThemes = cursor_themes
 		Stopping.clear
 		WorkspaceFor = -1
 		LookFor = -1
@@ -737,13 +740,14 @@ object settings : gui.window {
 
 	// the value a slider's at, from where the mouse is
 	int slider_value int Row, double MouseX {
-		double Right = (double)C.width - 28.0 - 300.0 - 28.0
+		// (the Looks page's, beside its preview; the mouse's, the page's width)
+		double Right = (double)C.width - 28.0 - (Row == 8 ? 0.0 : 300.0 + 28.0)
 		double Tw = 200.0
 		double Tx = Right - 64.0 - Tw
 		double Share = (MouseX - Tx) / Tw
 		Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
-		int Least = Row == 4 ? 70 : 0
-		int Most = Row == 1 || Row == 5 || Row == 7 ? 24 : Row == 2 ? 30 : Row == 3 ? 8 : Row == 6 ? 16 : 100
+		int Least = Row == 4 ? 70 : Row == 8 ? -10 : 0
+		int Most = Row == 1 || Row == 5 || Row == 7 ? 24 : Row == 2 ? 30 : Row == 3 ? 8 : Row == 6 ? 16 : Row == 8 ? 10 : 100
 		return Least + (int)(Share * (double)(Most - Least) + 0.5)
 	}
 
@@ -2156,6 +2160,88 @@ object settings : gui.window {
 		C.set_font "Sans 11"
 		C.set_color FAINT
 		C.write X, Y + 60.0, "XKB's names, as Sway's input settings take them; Enter, or another field, keeps what's typed."
+		draw_mouse X, Y + 96.0, Right
+	}
+
+	// ---- the mouse, the touchpad and the cursor
+
+	// the cursor as config.cby has it: cabpatch.cursor "Adwaita", 32
+	str cursor_theme_now {
+		list str A = conf.args F.value("cursor")
+		return A.length > 0 && conf.unquoted(A[0]).length > 0 ? conf.unquoted(A[0]) : "default"
+	}
+
+	int cursor_size_now {
+		list str A = conf.args F.value("cursor")
+		return A.length > 1 && A[1].trim.is_int ? A[1].trim.to_int : 24
+	}
+
+	void set_cursor const str &Theme, int Size {
+		F.set "cursor", conf.quoted(Theme) + ", " + Size.text
+		changed "cursor"
+	}
+
+	void draw_mouse double X, double Y, double Right {
+		double W = Right - X
+		double Sr = Right - 0.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "THE MOUSE, THE TOUCHPAD AND THE CURSOR"
+		Y += 22.0
+		int Speed = (int)(fraction("mouse_speed", 0.0) * 10.0 + (fraction("mouse_speed", 0.0) < 0.0 ? -0.5 : 0.5))
+		row_line X, Y, W
+		row_label X, Y, "How fast the pointer moves", "cabpatch.mouse_speed " + ((double)Speed / 10.0).text
+		str Said = Speed == 0 ? "As it is" : Speed < 0 ? "Slower" : "Faster"
+		slider Sr, Y, 8, Speed, -10, 10, Said, "How fast the pointer moves"
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Scrolling, clicking and buttons", "cabpatch.natural_scrolling, tap_to_click, left_handed"
+		double At = Right
+		At = chip(At, Y + 17.0, "Left-handed", yes("left_handed"), Z_SWITCH, 4, "Left-handed: the buttons swapped") - 6.0
+		At = chip(At, Y + 17.0, "Tap to click", yes("tap_to_click"), Z_SWITCH, 3, "A touchpad tapped to click") - 6.0
+		At = chip(At, Y + 17.0, "Natural scrolling", yes("natural_scrolling"), Z_SWITCH, 2, "Natural scrolling: as on a phone") - 6.0
+		Y += ROW
+		int Size = cursor_size_now
+		str Theme = cursor_theme_now
+		row_line X, Y, W
+		row_label X, Y, "The cursor's size", "cabpatch.cursor \"" + Theme + "\", " + Size.text
+		list str Sizes = {"24", "32", "48", "64", "96"}
+		segments Right, Y, 10, Sizes, (int)Sizes.find(Size.text)
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "The cursor's look", CursorThemes.length > 2 ? (CursorThemes.length - 1).text + " themes here, in ~/.icons and /usr/share/icons" : CursorThemes.length == 2 ? "one theme here besides the usual one" : "no cursor themes here but the usual one"
+		stepper Right, Y, 4, Theme == "default" ? "As it is" : Theme, "The cursor's look"
+	}
+
+	// the cursor themes there are: folders with a cursors folder in them, in
+	// ~/.icons, ~/.local/share/icons and /usr/share/icons ("default" first)
+	list str cursor_themes {
+		list str Out = {"default"}
+		str Home = directories.home
+		list str Places = {Home + "/.icons", Home + "/.local/share/icons", "/usr/share/icons"}
+		for P in Places {
+			if !directories.exists(P) {
+				continue
+			}
+			for Name in directories.list P {
+				if Name != "default" && !Out.contains(Name) && directories.exists(P + "/" + Name + "/cursors") {
+					Out.add Name.copy
+				}
+			}
+		}
+		return Out
+	}
+
+	// the cursor's look a step along the themes (Which 4: back, 5: on)
+	void step_cursor_theme int Which {
+		list str All = CursorThemes.copy
+		if All.length < 2 {
+			return
+		}
+		int At = (int)All.find(cursor_theme_now)
+		At = At < 0 ? 0 : At
+		At = Which == 4 ? (At > 0 ? At - 1 : (int)All.length - 1) : (At + 1 < (int)All.length ? At + 1 : 0)
+		set_cursor All[At], cursor_size_now
 	}
 
 	void draw_access double Mx, double My, double Mw {
@@ -2183,11 +2269,11 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Accessibility screen reader Orca"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Accessibility screen reader Orca"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, ACCESS}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, ACCESS}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -2362,6 +2448,8 @@ object settings : gui.window {
 				GrabX = ((double)C.mouse_x - MapX) / MapScale - Screens[I].X
 				GrabY = ((double)C.mouse_y - MapY) / MapScale - Screens[I].Y
 			}
+		} else if Kind == Z_STEP && I >= 4 {
+			step_cursor_theme I
 		} else if Kind == Z_STEP {
 			step_screen I
 		} else if Kind == Z_START_SWITCH {
@@ -2420,7 +2508,8 @@ object settings : gui.window {
 				changed "a key"
 			}
 		} else if Kind == Z_SWITCH {
-			str Name = I == 0 ? "focus_follows_mouse" : "accessibility"
+			list str Switches = {"focus_follows_mouse", "accessibility", "natural_scrolling", "tap_to_click", "left_handed"}
+			str Name = Switches[I].copy
 			F.set Name, yes(Name) ? "false" : "true"
 			changed Name
 		} else if Kind == Z_FIELD {
@@ -2472,6 +2561,9 @@ object settings : gui.window {
 			set_look "cards", Choice == 0 ? "yes" : "no"
 		} else if Row == 8 {
 			scale_screen Choice
+		} else if Row == 10 {
+			list str Sizes = {"24", "32", "48", "64", "96"}
+			set_cursor cursor_theme_now, Sizes[Choice].to_int
 		}
 	}
 
@@ -2508,6 +2600,10 @@ object settings : gui.window {
 			set_look "radius", Value.text
 		} else if Row == 7 {
 			set_look "gap", Value.text
+		} else if Row == 8 {
+			double Speed = (double)Value / 10.0
+			F.set "mouse_speed", Speed.text
+			changed "mouse_speed"
 		} else if Row == 4 {
 			// (windows behind the one worked on, a little more see-through)
 			int Behind = Value - 4 < 60 ? 60 : Value - 4
