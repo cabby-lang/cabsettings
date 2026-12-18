@@ -68,15 +68,20 @@ config.cby) shows within a couple of seconds.
   turn on again, and the program stopped as it's saved), taken away, or
   another added.
 - **Typing and mouse**: whether the keys go to the window the mouse is
-  over, and the keyboard's layouts, variants and options (XKB's names:
-  `us,gr`, `,polytonic`, `grp:ctrl_space_toggle`).
+  over, the keyboard's layouts, variants and options (XKB's names:
+  `us,gr`, `,polytonic`, `grp:ctrl_space_toggle`), how fast the pointer
+  moves, natural scrolling, tap to click, left-handed, and the cursor's
+  size and theme (`cabpatch.mouse_speed`, `cabpatch.cursor "Adwaita", 32`).
+- **Locking**: when the screen locks, the screens go off and the computer
+  sleeps, left alone (`cabpatch.idle 300, "lock"`), and whether it locks
+  before it sleeps.
 - **Accessibility**: the screen reader (Orca), and programs readable by it.
 
 The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.
 
 `cabsettings background` (or `looks`, `keys`, `rules`, `screens`,
-`starting`, `typing`, `access`) opens at that page. cabbar's control centre's Settings button opens it.
+`starting`, `typing`, `locking`, `access`) opens at that page. cabbar's control centre's Settings button opens it.
 
 ## Building
 
