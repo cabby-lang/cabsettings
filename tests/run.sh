@@ -64,6 +64,10 @@ fresh
 window typing "press 1 300 300; text us,gr; press-key Return; wait 50; $(shot typing) press-key Ctrl+S; wait 50;" >/dev/null
 grep -q 'cabpatch.keyboard "us,gr", "", ""' "$CONFIG" || fail "the keyboard's layouts, a line of their own: $(grep keyboard "$CONFIG")"
 echo "ok   Typing: the keyboard's layouts, a line added"
+fresh
+window typing "press 1 841 238; wait 50; press 1 1082 238; wait 50; $(shot typing-cabby) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q 'cabpatch.keyboard "us,cabby,cabby", ",greek,oldenglish", "grp:ctrl_space_toggle"' "$CONFIG" || fail "Cabby's keyboards, Greek and Old English, with Ctrl+Space: $(grep keyboard "$CONFIG")"
+echo "ok   Typing: Cabby's Greek and Old English keyboards turned on, Ctrl+Space between them"
 
 fresh
 out=$(window background "wait 200; press 1 465 181; press 1 1000 212; wait 50; $(shot background-login) press-key Ctrl+S; wait 50; text secret; $(shot password) wait 50;")
