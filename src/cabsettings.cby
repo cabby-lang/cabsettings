@@ -2222,6 +2222,81 @@ object settings : gui.window {
 		changed "start " + Command
 	}
 
+	// ---- the keyboard's layouts: Layout ("us,cabby") and Variant (",greek"), side by side
+
+	list str cabby_keyboards {
+		list str Out = {"greek", "latin", "german", "oldenglish"}
+		return Out
+	}
+
+	// the layouts as pairs, "us" and "", "cabby" and "greek"
+	list str layout_list {
+		list str Out
+		for L in Layout.split "," {
+			if L.trim.length > 0 {
+				Out.add L.trim
+			}
+		}
+		return Out
+	}
+
+	list str variant_list int Count {
+		list str Out
+		list str Vs = Variant.split ","
+		for i in Count {
+			Out.add i < Vs.length ? Vs[i].trim : ""
+		}
+		return Out
+	}
+
+	bool has_layout const str &L, const str &V {
+		list str Ls = layout_list
+		list str Vs = variant_list((int)Ls.length)
+		for i in Ls.length {
+			if Ls[i] == L && Vs[i] == V {
+				return true
+			}
+		}
+		return false
+	}
+
+	// one of Cabby's keyboards turned on (added at the end) or off; with
+	// two or more, Ctrl+Space to change between them, unless a key's set
+	void toggle_cabby_keyboard const str &V {
+		list str Ls = layout_list
+		list str Vs = variant_list((int)Ls.length)
+		list str NewL
+		list str NewV
+		bool Had = false
+		for i in Ls.length {
+			if Ls[i] == "cabby" && Vs[i] == V {
+				Had = true
+			} else {
+				NewL.add Ls[i].copy
+				NewV.add Vs[i].copy
+			}
+		}
+		if !Had {
+			if NewL.length == 0 {
+				NewL.add "us"
+				NewV.add ""
+			}
+			NewL.add "cabby"
+			NewV.add V.copy
+		}
+		if NewL.length == 0 {
+			NewL.add "us"
+			NewV.add ""
+		}
+		Layout = NewL.join ","
+		Variant = NewV.join(",").replace(",", "").length == 0 ? "" : NewV.join(",")
+		if NewL.length > 1 && !Options.contains("grp:") {
+			Options = Options.trim.length > 0 ? Options.trim + ",grp:ctrl_space_toggle" : "grp:ctrl_space_toggle"
+		}
+		F.set "keyboard", conf.quoted(Layout) + ", " + conf.quoted(Variant) + ", " + conf.quoted(Options)
+		changed "keyboard"
+	}
+
 	void draw_typing double Mx, double My, double Mw {
 		double X = Mx + 28.0
 		double Right = Mx + Mw - 28.0
@@ -2240,6 +2315,17 @@ object settings : gui.window {
 		Y += ROW
 		row_line X, Y, W
 		row_label X, Y, "Keyboard layouts", "cabpatch.keyboard \"" + Layout + "\", \"" + Variant + "\", \"" + Options + "\""
+		// Cabby's own keyboards, each turned on or off (Ctrl+Space between them)
+		double At = Right
+		list str Mine = cabby_keyboards
+		list str Said = {"Polytonic Greek", "Latin", "German", "Old English"}
+		for j in 4 {
+			int I = 3 - (int)j
+			At = chip(At, Y + 17.0, Said[I], has_layout("cabby", Mine[I]), Z_SWITCH, 6 + I, Said[I] + ": Cabby's keyboard") - 6.0
+		}
+		C.set_font "Sans 11"
+		C.set_color FAINT
+		C.write At - C.text_width("Cabby's") - 4.0, Y + 25.0, "Cabby's"
 		Y += ROW
 		double Fw = (W - 40.0) / 3.0
 		C.set_font "Sans 11"
@@ -2456,7 +2542,7 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
@@ -2696,6 +2782,9 @@ object settings : gui.window {
 				Does = ""
 				changed "a key"
 			}
+		} else if Kind == Z_SWITCH && I >= 6 && I <= 9 {
+			list str Mine = cabby_keyboards
+			toggle_cabby_keyboard Mine[I - 6]
 		} else if Kind == Z_SWITCH {
 			list str Switches = {"focus_follows_mouse", "accessibility", "natural_scrolling", "tap_to_click", "left_handed", "lock_before_sleep"}
 			str Name = Switches[I].copy
