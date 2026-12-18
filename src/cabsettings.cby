@@ -130,7 +130,7 @@ list str look_color_names {
 // a style's own look, as Cabpatch writes it (cabby-lang/cabpatch,
 // src/look.cby's look.preset: keep them in step): Name's value in it
 str look_preset const str &Style, const str &Name {
-	str Preset = Style == "cabby" ? "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af\nradius 8\ncard_radius 12\ngap 8\ncards yes" : "background #222222\ncard #222222\nfield #1a1a1a\nborder #3a3a3a\nbutton #333333\ntrack #444444\ntext #dddddd\nsubtext #999999\nfaint #666666\naccent #4c7899\non_accent #ffffff\ngood #5faf5f\nneeds_you #d7875f\ndanger #d75f5f\nwarm #d7af5f\nradius 0\ncard_radius 0\ngap 0\ncards no"
+	str Preset = Style == "cabby" ? "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af\nradius 8\ncard_radius 6\ngap 8\ncards yes" : "background #222222\ncard #222222\nfield #1a1a1a\nborder #3a3a3a\nbutton #333333\ntrack #444444\ntext #dddddd\nsubtext #999999\nfaint #666666\naccent #4c7899\non_accent #ffffff\ngood #5faf5f\nneeds_you #d7875f\ndanger #d75f5f\nwarm #d7af5f\nradius 0\ncard_radius 0\ngap 0\ncards no"
 	for L in Preset.split "\n" {
 		if L.starts_with Name + " " {
 			return L[Name.length + 1 to]
@@ -807,6 +807,12 @@ object settings : gui.window {
 		row_label X, Y, "Animations", "cabpatch.animations " + Ms.text
 		list str Speeds = {"Off", "Quick", "Gentle"}
 		segments Right, Y, 5, Speeds, Ms == 0 ? 0 : Ms <= 200 ? 1 : 2
+		Y += ROW
+		double Fade = fraction "menu_fade", 1.0
+		row_line X, Y, W
+		row_label X, Y, "Windows behind a menu", "cabpatch.menu_fade " + fraction_text((int)(Fade * 100.0 + 0.5))
+		list str Fades = {"Solid", "Faded", "Faint"}
+		segments Right, Y, 15, Fades, Fade >= 0.95 ? 0 : Fade >= 0.45 ? 1 : 2
 		Y += ROW
 		row_line X, Y, W
 		row_label X, Y, "Colours", "cabpatch.color \"focused\", \"" + color_or("focused", "#89b4fa") + "\" …"
@@ -2450,7 +2456,7 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
@@ -2748,6 +2754,11 @@ object settings : gui.window {
 			scale_screen Choice
 		} else if Row == 14 {
 			turn_screen Choice
+		} else if Row == 15 {
+			// windows behind a launcher or the control centre: solid, faded, or faint
+			list str Fades = {"1.0", "0.6", "0.3"}
+			F.set "menu_fade", Fades[Choice]
+			changed "menu_fade"
 		} else if Row >= 11 && Row <= 13 {
 			list str Actions = {"lock", "screens off", "systemctl suspend"}
 			set_idle Actions[Row - 11], idle_seconds(Choice)
