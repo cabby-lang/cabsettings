@@ -63,6 +63,11 @@ config.cby) shows within a couple of seconds.
   click one for its size, refresh and scale (`cabpatch.output`,
   `cabpatch.output_mode`, `cabpatch.output_scale`; Cabpatch's `msg outputs`
   says what they are). A screen made bigger keeps its neighbours beside it.
+  Each can be turned (90°, 180°, 270°: `cabpatch.output_rotation`); and
+  with a drawing tablet or a touchscreen plugged in, which screen its pen
+  or fingers go on (found by itself, a screen, or every screen:
+  `cabpatch.pen_screen`, `cabpatch.touch_screen`). A turned screen's pen
+  turns with it.
 - **Starting up**: what Cabpatch starts as you log in (`spawn_once` and
   `spawn` lines): each can be turned off (its line commented out, kept to
   turn on again, and the program stopped as it's saved), taken away, or
