@@ -77,6 +77,11 @@ grep -q '^	cabpatch.cursor "default", 32$' "$CONFIG" || fail "the cursor's size:
 grep -q '^	cabpatch.natural_scrolling true$' "$CONFIG" || fail "natural scrolling: $(grep natural "$CONFIG")"
 echo "ok   the mouse: natural scrolling, and the cursor's size"
 
+fresh
+window locking "press 1 806 174; press 1 875 236; wait 50; $(shot locking) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.idle 300, "lock"$' "$CONFIG" && grep -q '^	cabpatch.idle 600, "screens off"$' "$CONFIG" || fail "locked after 5 minutes, the screens off after 10: $(grep idle "$CONFIG")"
+echo "ok   Locking: after five minutes, and the screens off after ten"
+
 # ---- 3. with a pretend Cabpatch, listening as Cabpatch does
 export CABPATCH_SOCKET=$WORK/cabpatch.sock
 TOLD=$WORK/told

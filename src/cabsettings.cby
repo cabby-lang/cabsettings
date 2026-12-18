@@ -6,7 +6,7 @@
 //
 //	cabsettings              its first page, Looks
 //	cabsettings background   another: looks, background, keys, rules,
-//	                         screens, starting, typing, access
+//	                         screens, starting, typing, locking, access
 //
 // The login screen's picture (greetd's, /etc/greetd/current_background.jpg)
 // is everyone's, so saving it asks for your password, and copies the
@@ -32,8 +32,9 @@ const int RULES = 3
 const int SCREENS = 4
 const int STARTING = 5
 const int TYPING = 6
-const int ACCESS = 7
-const int PAGES = 8
+const int LOCKING = 7
+const int ACCESS = 8
+const int PAGES = 9
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -556,12 +557,12 @@ object settings : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Accessibility"}
+		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "person"}
+		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person"}
 		return Out
 	}
 
@@ -598,6 +599,8 @@ object settings : gui.window {
 			draw_screens Mx, My, Mw, Mh
 		} else if Page == STARTING {
 			draw_starting Mx, My, Mw, Mh
+		} else if Page == LOCKING {
+			draw_locking Mx, My, Mw
 		} else if Page == TYPING {
 			draw_typing Mx, My, Mw
 		} else {
@@ -2244,6 +2247,97 @@ object settings : gui.window {
 		set_cursor All[At], cursor_size_now
 	}
 
+	// ---- locking and idling: cabpatch.idle 300, "lock"
+
+	// the seconds an idle step's after (0: there's none), by its action
+	int idle_after const str &Action {
+		for L in F.Lines {
+			call_line Cl = conf.call_of L
+			list str A = conf.args Cl.Args
+			if Cl.Live && Cl.Name == "idle" && A.length == 2 && A[0].trim.is_int && conf.unquoted(A[1]) == Action {
+				return A[0].trim.to_int
+			}
+		}
+		return 0
+	}
+
+	// an idle step after Seconds (0: none): its line changed, added or taken away
+	void set_idle const str &Action, int Seconds {
+		int At = -1
+		for i in F.Lines.length {
+			call_line Cl = conf.call_of F.Lines[i]
+			list str A = conf.args Cl.Args
+			if Cl.Live && Cl.Name == "idle" && A.length == 2 && conf.unquoted(A[1]) == Action {
+				At = (int)i
+			}
+		}
+		str Args = Seconds.text + ", " + conf.quoted(Action)
+		if Seconds == 0 && At >= 0 {
+			F.remove_line At
+		} else if At >= 0 {
+			F.set_line At, Args
+		} else if Seconds > 0 {
+			int End = F.end_of_main
+			F.Lines.insert End, "\tcabpatch.idle " + Args
+		}
+		changed "idle " + Action
+	}
+
+	// the minutes offered for each, as said and in seconds
+	list str idle_choices {
+		list str Out = {"Never", "1 min", "2 min", "5 min", "10 min", "15 min", "30 min", "1 hour"}
+		return Out
+	}
+
+	int idle_seconds int Choice {
+		list int Seconds = {0, 60, 120, 300, 600, 900, 1800, 3600}
+		return Seconds[Choice]
+	}
+
+	int idle_choice int Seconds {
+		for i in 8 {
+			if idle_seconds((int)i) == Seconds {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	void draw_locking double Mx, double My, double Mw {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Locking"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, look.fitted(C, "What's done when the computer's left alone: none of it while a film's playing.", W)
+		double Y = My + 86.0
+		list str Choices = idle_choices
+		list str Actions = {"lock", "screens off", "systemctl suspend"}
+		list str Said = {"Lock the screen after", "Turn the screens off after", "Sleep after"}
+		for i in 3 {
+			int Secs = idle_after Actions[i]
+			row_line X, Y, W
+			row_label X, Y, Said[i], Secs > 0 ? "cabpatch.idle " + Secs.text + ", \"" + Actions[i] + "\"" : "(none: no cabpatch.idle line)"
+			segments Right, Y, 11 + (int)i, Choices, idle_choice(Secs)
+			Y += ROW
+		}
+		row_line X, Y, W
+		bool Before = F.value("lock_before_sleep").trim != "false"
+		row_label X, Y, "Lock the screen before the computer sleeps", "cabpatch.lock_before_sleep " + (Before ? "true" : "false")
+		look.switch C, Right - 36.0, Y + 20.0, Before
+		zone_at Right - 60.0, Y + 10.0, 60.0, 40.0, Z_SWITCH, 5
+		int Part = C.part "switch", "Lock the screen before the computer sleeps", Right - 36.0, Y + 20.0, 36.0, 20.0
+		C.part_selected Part, Before
+		Y += ROW + 8.0
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write X, Y, "The lock screen's cablock (or swaylock, if there's no cablock); Alt+Escape locks now."
+		C.write X, Y + 20.0, "Your password unlocks it, as it logs you in."
+	}
+
 	void draw_access double Mx, double My, double Mw {
 		double X = Mx + 28.0
 		double Right = Mx + Mw - 28.0
@@ -2269,11 +2363,11 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Accessibility screen reader Orca"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, ACCESS}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -2508,9 +2602,11 @@ object settings : gui.window {
 				changed "a key"
 			}
 		} else if Kind == Z_SWITCH {
-			list str Switches = {"focus_follows_mouse", "accessibility", "natural_scrolling", "tap_to_click", "left_handed"}
+			list str Switches = {"focus_follows_mouse", "accessibility", "natural_scrolling", "tap_to_click", "left_handed", "lock_before_sleep"}
 			str Name = Switches[I].copy
-			F.set Name, yes(Name) ? "false" : "true"
+			// (lock_before_sleep: on unless it says false)
+			bool On = Name == "lock_before_sleep" ? F.value(Name).trim != "false" : yes(Name)
+			F.set Name, On ? "false" : "true"
 			changed Name
 		} else if Kind == Z_FIELD {
 			Field = I
@@ -2561,6 +2657,9 @@ object settings : gui.window {
 			set_look "cards", Choice == 0 ? "yes" : "no"
 		} else if Row == 8 {
 			scale_screen Choice
+		} else if Row >= 11 && Row <= 13 {
+			list str Actions = {"lock", "screens off", "systemctl suspend"}
+			set_idle Actions[Row - 11], idle_seconds(Choice)
 		} else if Row == 10 {
 			list str Sizes = {"24", "32", "48", "64", "96"}
 			set_cursor cursor_theme_now, Sizes[Choice].to_int
@@ -3014,7 +3113,7 @@ object settings : gui.window {
 int main int Argc, str Argv[] {
 	settings S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "access"}
+		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
 		if S.Page == RULES {
