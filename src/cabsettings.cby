@@ -1729,6 +1729,43 @@ object settings_window : gui.window {
 			}
 		}
 		draw_preview Right + 28.0, My + 24.0
+		draw_tiling Right + 28.0, My + 320.0, 300.0
+	}
+
+	// how windows tile: smart (each new one splits the focused one) or a
+	// master and a stack; and a window alone without gaps or a border.
+	// (Not in config.cby: Cabpatch's own, smart, with smart gaps.)
+	str tiling_layout {
+		str L = conf.unquoted F.value("layout").trim
+		return L == "master" ? "master" : "smart"
+	}
+
+	bool smart_gaps {
+		return F.value("smart_gaps").trim != "false"
+	}
+
+	void draw_tiling double X, double Y, double W {
+		double Right = X + W
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "TILING"
+		Y += 22.0
+		row_line X, Y, W
+		row_label X, Y, "New windows", "cabpatch.layout \"" + tiling_layout + "\""
+		list str Layouts = {"Smart", "Master"}
+		segments Right, Y, 16, Layouts, tiling_layout == "smart" ? 0 : 1
+		Y += ROW
+		row_line X, Y, W
+		bool Alone = smart_gaps
+		row_label X, Y, "No gaps round one alone", "cabpatch.smart_gaps " + (Alone ? "true" : "false")
+		look.switch C, Right - 36.0, Y + 20.0, Alone
+		zone_at Right - 60.0, Y + 10.0, 60.0, 40.0, Z_SWITCH, 10
+		int Part = C.part "switch", "No gaps round a window alone", Right - 36.0, Y + 20.0, 36.0, 20.0
+		C.part_selected Part, Alone
+		C.set_font "Sans 11"
+		C.set_color FAINT
+		C.write X, Y + ROW + 8.0, look.fitted(C, "Smart: each new window splits the one you're in.", W)
+		C.write X, Y + ROW + 26.0, look.fitted(C, "Master: one big on the left, the rest stacked.", W)
 	}
 
 	// ---- the programs' look
@@ -3431,11 +3468,11 @@ object settings_window : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio", "Programs icons icon theme cabrider cabemu cabview settings", "Printers printing print add a printer test page queue jobs cancel cups default"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Tiling smart master stack layout new windows split gaps alone", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio", "Programs icons icon theme cabrider cabemu cabview settings", "Printers printing print add a printer test page queue jobs cancel cups default"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND, PROGRAMS, PRINTERS}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, Windows, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND, PROGRAMS, PRINTERS}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -3725,6 +3762,9 @@ object settings_window : gui.window {
 		} else if Kind == Z_SWITCH && I >= 6 && I <= 9 {
 			list str Mine = cabby_keyboards
 			toggle_cabby_keyboard Mine[I - 6]
+		} else if Kind == Z_SWITCH && I == 10 {
+			F.set "smart_gaps", smart_gaps ? "false" : "true"
+			changed "smart_gaps"
 		} else if Kind == Z_SWITCH {
 			list str Switches = {"focus_follows_mouse", "accessibility", "natural_scrolling", "tap_to_click", "left_handed", "lock_before_sleep"}
 			str Name = Switches[I].copy
@@ -3790,6 +3830,9 @@ object settings_window : gui.window {
 			scale_screen Choice
 		} else if Row == 14 {
 			turn_screen Choice
+		} else if Row == 16 {
+			F.set "layout", Choice == 0 ? "\"smart\"" : "\"master\""
+			changed "layout"
 		} else if Row == 15 {
 			// windows behind a launcher or the control centre: solid, faded, or faint
 			list str Fades = {"1.0", "0.6", "0.3"}

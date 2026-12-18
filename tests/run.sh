@@ -48,6 +48,12 @@ echo "$out" | grep -q "said: Saved: Cabpatch isn't running" || fail "said it was
 echo "ok   Looks: a slider and the windows behind a menu, saved, the rest as it was"
 
 fresh
+window looks "press 1 1088 430; wait 50; press 1 1109 493; wait 50; $(shot looks-tiling) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.layout "master"$' "$CONFIG" || fail "the tiling, master and stack: $(grep layout "$CONFIG")"
+grep -q '^	cabpatch.smart_gaps false$' "$CONFIG" || fail "gaps round one alone: $(grep smart_gaps "$CONFIG")"
+echo "ok   Looks: the tiling (master and stack), and gaps round a window alone, saved"
+
+fresh
 window background "wait 200; $(shot background) press 1 465 181; wait 50; $(shot background-chosen) press-key Ctrl+S; wait 50;" >/dev/null
 grep -q 'cabpatch.spawn_once "cabbar wallpaper ~/Pictures/hills-2.png"' "$CONFIG" || fail "a picture for the desktop: $(grep wallpaper "$CONFIG")"
 echo "ok   Background: a picture for the desktop, saved"
