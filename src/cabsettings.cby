@@ -370,6 +370,11 @@ object settings_window : gui.window {
 	double PSliderX
 	double PSliderW = 200.0
 	str PText                   // a program's text setting, as it's typed
+	// programs' settings changed, kept on Save (each its program's id, name and value)
+	list str PendProg
+	list str PendName
+	list str PendValue
+	str PendIcons               // the icon theme changed to ("": not changed)
 	int ProgScroll              // the page scrolled down (pixels)
 	int ProgMost                // and as far as it goes
 	double SndSliderX
@@ -465,6 +470,10 @@ object settings_window : gui.window {
 	void fresh {
 		HasConfig = F.read conf.path
 		Changed.clear
+		PendProg.clear
+		PendName.clear
+		PendValue.clear
+		PendIcons = ""
 		StyleTo = ""
 		Binds = F.binds
 		list str K = conf.args F.value("keyboard")
@@ -625,13 +634,13 @@ object settings_window : gui.window {
 		C.fill_with look.window_fill
 		double W = (double)C.width
 		double H = (double)C.height
-		draw_top W
-		draw_pages H
+		str Edge = has_focus ? ACCENT.copy : BORDER.copy
+		draw_top W, Edge
+		draw_pages H, Edge
 		double Mx = SIDE + look.gap
 		double My = TOP + look.gap
 		double Mw = W - Mx
 		double Mh = H - My
-		str Edge = has_focus ? ACCENT.copy : BORDER.copy
 		look.card_edged C, Mx, My, Mw, Mh, Edge
 		if !HasConfig {
 			C.set_font "Sans 14"
@@ -672,8 +681,8 @@ object settings_window : gui.window {
 		}
 	}
 
-	void draw_top double W {
-		look.card_at C, 0.0, 0.0, W, TOP
+	void draw_top double W, const str &Edge {
+		look.card_edged C, 0.0, 0.0, W, TOP, Edge
 		look.icon C, "settings", 18.0, 17.0, 18.0, ACCENT
 		C.set_font "Sans Bold 14"
 		C.set_color TEXT
@@ -707,10 +716,10 @@ object settings_window : gui.window {
 		C.part_detail Part, Search.length > 0 ? Search : "nothing typed"
 	}
 
-	void draw_pages double H {
+	void draw_pages double H, const str &Edge {
 		double Y = TOP + look.gap
 		double Ph = H - Y
-		look.card_at C, 0.0, Y, SIDE, Ph
+		look.card_edged C, 0.0, Y, SIDE, Ph, Edge
 		list str Names = page_names
 		list str Icons = page_icons
 		for i in PAGES {
@@ -803,12 +812,12 @@ object settings_window : gui.window {
 
 	// ---- the Programs page: the icon theme every program shows icons from,
 	// and each program's own settings, as it describes them (use settings):
-	// set at once, in its own file, read as it starts
+	// kept on Save, in its own file, read as it starts
 
 	void read_programs {
 		Progs = settings.programs
 		IconThemes = settings.icon_themes
-		IconTheme = settings.icon_theme
+		IconTheme = PendIcons.length > 0 ? PendIcons.copy : settings.icon_theme
 		if IconThemes.length > 0 && !IconThemes.contains(IconTheme) {
 			IconThemes.insert 0, IconTheme.copy
 		}
@@ -822,9 +831,8 @@ object settings_window : gui.window {
 		int At = (int)IconThemes.find(IconTheme)
 		At = At < 0 ? 0 : (At + Step + (int)IconThemes.length) % (int)IconThemes.length
 		IconTheme = IconThemes[At].copy
-		settings.set_icon_theme IconTheme
-		Note = "Set: programs show icons from " + IconTheme + " as they start"
-		NoteBad = false
+		PendIcons = IconTheme.copy
+		changed "programs"
 	}
 
 	// a program's setting as it is now
@@ -833,7 +841,28 @@ object settings_window : gui.window {
 			return ""
 		}
 		list settings.item Items = Progs[P].items
+		// (changed, and not saved yet: as it's changed)
+		for i in PendProg.length {
+			if PendProg[i] == Progs[P].id && PendName[i] == Items[K].name {
+				return PendValue[i].copy
+			}
+		}
 		return Progs[P].value Items[K].name
+	}
+
+	// the programs' settings changed, kept: each in its program's own file
+	void programs_keep {
+		for i in PendProg.length {
+			settings.set PendProg[i], PendName[i], PendValue[i]
+		}
+		if PendIcons.length > 0 {
+			settings.set_icon_theme PendIcons
+		}
+		PendProg.clear
+		PendName.clear
+		PendValue.clear
+		PendIcons = ""
+		Progs = settings.programs
 	}
 
 	// a program's setting set (at once, in its own file)
@@ -848,9 +877,17 @@ object settings_window : gui.window {
 		if p_value(P, K) == Value {
 			return
 		}
-		settings.set Progs[P].id, Items[K].name, Value
-		Note = "Set: " + Progs[P].name + " has it as it next starts"
-		NoteBad = false
+		for i in PendProg.length {
+			if PendProg[i] == Progs[P].id && PendName[i] == Items[K].name {
+				PendValue[i] = Value.copy
+				changed "programs"
+				return
+			}
+		}
+		PendProg.add Progs[P].id
+		PendName.add Items[K].name
+		PendValue.add Value.copy
+		changed "programs"
 	}
 
 	void p_toggle int P, int K {
@@ -903,7 +940,7 @@ object settings_window : gui.window {
 		C.write X, My + 24.0, "Programs"
 		C.set_font "Sans 13"
 		C.set_color SUBTEXT
-		C.write X, My + 54.0, look.fitted(C, "Every program's settings, here and in each: set at once, had as it next starts.", W)
+		C.write X, My + 54.0, look.fitted(C, "Every program's settings, here and in each: kept when you save, had as each next starts.", W)
 		double Top = My + 84.0
 		double Bottom = My + Mh - SAVE_BAR - 14.0
 		C.clip Mx, Top, Mw, Bottom - Top
@@ -3876,6 +3913,16 @@ object settings_window : gui.window {
 			Changed.remove_at Changed.find("camera")
 			if Changed.length == 0 {
 				Note = "Saved"
+				NoteBad = false
+				return
+			}
+		}
+		// (the programs': each its own file, read as it next starts)
+		if Changed.contains "programs" {
+			programs_keep
+			Changed.remove_at Changed.find("programs")
+			if Changed.length == 0 {
+				Note = "Saved: each program has it as it next starts"
 				NoteBad = false
 				return
 			}

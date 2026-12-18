@@ -173,8 +173,12 @@ echo "ok   Sound: headphones chosen, louder, and the microphone muted, at once"
 mkdir -p "$WORK/share/icons/Alpha" "$WORK/share/icons/Beta"
 printf '[Icon Theme]\nName=Alpha\nDirectories=48x48/apps\n' >"$WORK/share/icons/Alpha/index.theme"
 printf '[Icon Theme]\nName=Beta\nDirectories=48x48/apps\n' >"$WORK/share/icons/Beta/index.theme"
-CABBY_SETTINGS_DIRS=$HERE/described XDG_DATA_DIRS=$WORK/share window programs "press 1 1110 203; wait 50; press 1 1110 425; wait 50; press 1 1109 586; wait 50; $(shot programs-page)" >/dev/null
+# (nothing written until it's saved: Undo puts them back)
+CABBY_SETTINGS_DIRS=$HERE/described XDG_DATA_DIRS=$WORK/share window programs "press 1 1110 203; wait 50; press 1 1110 425; wait 50; press-key Ctrl+Z; wait 50;" >/dev/null
+[ -f "$XDG_CONFIG_HOME/cabby/settings" ] || [ -f "$XDG_CONFIG_HOME/cabemu/settings" ] && fail "a program's setting written before it was saved"
+out=$(CABBY_SETTINGS_DIRS=$HERE/described XDG_DATA_DIRS=$WORK/share window programs "press 1 1110 203; wait 50; press 1 1110 425; wait 50; press 1 1109 586; wait 50; $(shot programs-page) press-key Ctrl+S; wait 50;")
+echo "$out" | grep -q "said: Saved: each program has it as it next starts" || fail "said it was saved: $out"
 grep -q "^icons Alpha$" "$XDG_CONFIG_HOME/cabby/settings" || fail "the icon theme, the next: $(cat "$XDG_CONFIG_HOME/cabby/settings" 2>/dev/null)"
 grep -q "^kept 100000$" "$XDG_CONFIG_HOME/cabemu/settings" || fail "Cabemu's lines kept, the next choice: $(cat "$XDG_CONFIG_HOME/cabemu/settings" 2>/dev/null)"
 grep -q "^hidden yes$" "$XDG_CONFIG_HOME/cabrider/settings" || fail "CabRider's hidden files, switched on: $(cat "$XDG_CONFIG_HOME/cabrider/settings" 2>/dev/null)"
-echo "ok   Programs: the icon theme, and each program's own settings, set in their own files"
+echo "ok   Programs: the icon theme, and each program's own settings, saved in their own files (and nothing before Save)"
