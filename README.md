@@ -91,6 +91,12 @@ config.cby) shows within a couple of seconds.
   listens (‹ › between them), how loud each is, and muted or not. Set at
   once, by `pactl` (PipeWire's, or PulseAudio's), which keeps them:
   nothing to save.
+- **Programs**: every program's icon theme (cabbar's, CabRider's, the
+  launcher's: Cabby's own `settings.icon_theme`), and each program's own
+  settings, as it describes them (`use settings`: a switch, a slider, a
+  choice or a box each), the same for every program, so they're learned
+  once. Set at once, in the program's own file (`~/.config/PROGRAM/settings`),
+  which it reads as it next starts; it changes them there too.
 
 The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.
@@ -100,7 +106,7 @@ Undo, puts back what's changed since it was last saved.
 
 ## Building
 
-Cabby 1.98.0 or newer, with SDL 3:
+Cabby 1.99.0 or newer, with SDL 3:
 
 ```
 make
