@@ -1,0 +1,81 @@
+// sound.cby -- the Sound page's: the speakers and microphones there are,
+// which plays (and which listens), and how loud, by pactl (PipeWire's
+// pipewire-pulse, or PulseAudio's own): `pactl -f json list sinks`, and
+// set-default-sink, set-sink-volume, set-sink-mute (and the sources' the
+// same). Set at once; PipeWire (WirePlumber) keeps them.
+
+use json
+use shell
+
+// a speaker (a sink) or a microphone (a source): its name, what it's
+// called ("Built-in Audio Analog Stereo"), how loud (0 to 150) and muted
+struct sound_device {
+	str Name
+	str Said
+	int Level
+	bool Muted
+}
+
+// what pactl says, or "" if it can't be run
+str sound.run const list str &Arguments {
+	return shell.run_program Arguments
+}
+
+// how loud, from pactl's volume ({"front-left": {"value_percent": "45%"}, ...}): the loudest channel
+int sound.level_of const json &Volume {
+	int Most = 0
+	for Channel in Volume.keys {
+		str P = Volume[Channel]["value_percent"].str_or("0%").replace("%", "").trim
+		if P.is_int && P.to_int > Most {
+			Most = P.to_int
+		}
+	}
+	return Most
+}
+
+// the speakers (Kind "sinks") or microphones ("sources": not the
+// speakers' monitors, which "hear" what's played)
+list sound_device sound.devices const str &Kind {
+	list sound_device Out
+	list str Ask = {"pactl", "-f", "json", "list", Kind.copy}
+	str Said = sound.run Ask
+	if !json.can_read(Said) {
+		return Out
+	}
+	json All = json.read Said
+	for i in All.length {
+		json D = All.item_at i
+		str Name = D["name"].str_or ""
+		if Name.length == 0 || Name.ends_with(".monitor") || D["monitor_of_sink"].str_or("").length > 0 && D["monitor_of_sink"].str_or("") != "n/a" {
+			continue
+		}
+		sound_device S
+		S.Name = Name.copy
+		S.Said = D["description"].str_or Name
+		S.Level = sound.level_of D["volume"]
+		S.Muted = D["mute"].bool_or false
+		Out.add S
+	}
+	return Out
+}
+
+// the one used now: "sink" or "source"
+str sound.default const str &Kind {
+	list str Ask = {"pactl", "get-default-" + Kind}
+	return sound.run(Ask).trim
+}
+
+bool sound.choose const str &Kind, const str &Name {
+	list str Ask = {"pactl", "set-default-" + Kind, Name.copy}
+	return shell.program_status(Ask) == 0
+}
+
+bool sound.set_level const str &Kind, const str &Name, int Level {
+	list str Ask = {"pactl", "set-" + Kind + "-volume", Name.copy, Level.text + "%"}
+	return shell.program_status(Ask) == 0
+}
+
+bool sound.set_muted const str &Kind, const str &Name, bool Muted {
+	list str Ask = {"pactl", "set-" + Kind + "-mute", Name.copy, Muted ? "1" : "0"}
+	return shell.program_status(Ask) == 0
+}

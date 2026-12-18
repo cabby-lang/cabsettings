@@ -25,6 +25,7 @@ use processes
 use local look
 use local cabpatch
 use local conf
+use local sound
 
 const int LOOKS = 0
 const int BACKGROUND = 1
@@ -36,7 +37,8 @@ const int TYPING = 6
 const int LOCKING = 7
 const int ACCESS = 8
 const int CAMERA = 9
-const int PAGES = 10
+const int SOUND = 10
+const int PAGES = 11
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -76,6 +78,9 @@ const int Z_CAM_SLIDE = 34     // Index: the setting's
 const int Z_CAM_SWITCH = 35
 const int Z_CAM_CHOICE = 36    // Index: the setting's, times two, and 0 the choice before, 1 the next
 const int Z_CAM_RESET = 37
+const int Z_SND_PICK = 38      // Index: 0, 1 the speakers before, next; 2, 3 the microphones'
+const int Z_SND_SLIDE = 39     // 0 the speakers' volume, 1 the microphone's
+const int Z_SND_MUTE = 40      // 0 the speakers, 1 the microphone
 
 // the text fields
 const int F_NONE = 0
@@ -343,6 +348,14 @@ object settings : gui.window {
 	int CamDrag = -1            // a camera setting's slider held
 	double CamSliderX           // (where the sliders are, for the mouse)
 	double CamSliderW
+	// the Sound page: the speakers and microphones, which is used, and how loud
+	list sound_device Outs
+	list sound_device Ins
+	int OutAt
+	int InAt
+	int SndDrag = -1            // a volume slider held (0 speakers, 1 microphone)
+	double SndSliderX
+	double SndSliderW
 	int PaletteFor = -1         // the swatch whose colors are open
 	int LooksPart               // 0 the windows' (Cabpatch's), 1 the programs'
 	int LookFor = -1            // the programs' color whose colors are open
@@ -580,12 +593,12 @@ object settings : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera"}
+		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera", "Sound"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera"}
+		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera", "volume"}
 		return Out
 	}
 
@@ -628,6 +641,8 @@ object settings : gui.window {
 			draw_typing Mx, My, Mw
 		} else if Page == CAMERA {
 			draw_camera Mx, My, Mw, Mh
+		} else if Page == SOUND {
+			draw_sound Mx, My, Mw
 		} else {
 			draw_access Mx, My, Mw
 		}
@@ -764,6 +779,138 @@ object settings : gui.window {
 		zone_at Tx - 10.0, Y + 12.0, Tw + 20.0, 34.0, Z_SLIDER, Row
 		int Part = C.part "slider", Name, Tx, Y + 12.0, Tw, 34.0
 		C.part_detail Part, Shown
+	}
+
+	// ---- the Sound page: the speakers (or headphones) that play, and the
+	// microphone that listens, chosen, and how loud each is: set at once
+	// (by pactl: PipeWire keeps them), not on Save
+
+	void read_sound {
+		Outs = sound.devices "sinks"
+		Ins = sound.devices "sources"
+		str Out = sound.default "sink"
+		str In = sound.default "source"
+		OutAt = 0
+		InAt = 0
+		for i in Outs.length {
+			if Outs[i].Name == Out {
+				OutAt = (int)i
+			}
+		}
+		for i in Ins.length {
+			if Ins[i].Name == In {
+				InAt = (int)i
+			}
+		}
+	}
+
+	// another speaker (Which 0) or microphone (1) used
+	void snd_pick int Which, int Step {
+		if Which == 0 && Outs.length > 1 {
+			OutAt = (OutAt + Step + (int)Outs.length) % (int)Outs.length
+			sound.choose "sink", Outs[OutAt].Name
+		} else if Which == 1 && Ins.length > 1 {
+			InAt = (InAt + Step + (int)Ins.length) % (int)Ins.length
+			sound.choose "source", Ins[InAt].Name
+		}
+		read_sound
+	}
+
+	// a slider moved: shown as it goes, set as it's let go
+	void snd_slide int Which, double MouseX {
+		double Share = SndSliderW > 0.0 ? (MouseX - SndSliderX) / SndSliderW : 0.0
+		Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
+		int Level = (int)(Share * 100.0 + 0.5)
+		if Which == 0 && OutAt < (int)Outs.length {
+			Outs[OutAt].Level = Level
+		} else if Which == 1 && InAt < (int)Ins.length {
+			Ins[InAt].Level = Level
+		}
+		C.redraw
+	}
+
+	void snd_set_level int Which {
+		if Which == 0 && OutAt < (int)Outs.length {
+			sound.set_level "sink", Outs[OutAt].Name, Outs[OutAt].Level
+		} else if Which == 1 && InAt < (int)Ins.length {
+			sound.set_level "source", Ins[InAt].Name, Ins[InAt].Level
+		}
+		Note = "Set"
+		NoteBad = false
+	}
+
+	void snd_mute int Which {
+		if Which == 0 && OutAt < (int)Outs.length {
+			sound.set_muted "sink", Outs[OutAt].Name, !Outs[OutAt].Muted
+		} else if Which == 1 && InAt < (int)Ins.length {
+			sound.set_muted "source", Ins[InAt].Name, !Ins[InAt].Muted
+		}
+		read_sound
+	}
+
+	// a device's rows: which, how loud, muted
+	double draw_sound_part double X, double Y, double W, double Right, int Which {
+		bool Out = Which == 0
+		int Count = Out ? (int)Outs.length : (int)Ins.length
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, Out ? "WHAT PLAYS THE SOUND" : "WHAT LISTENS"
+		Y += 22.0
+		if Count == 0 {
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			C.write X, Y + 20.0, Out ? "No speakers or headphones (or no pactl: PipeWire's, or PulseAudio's)" : "No microphone"
+			return Y + ROW
+		}
+		sound_device D = Out ? Outs[OutAt].copy : Ins[InAt].copy
+		row_line X, Y, W
+		row_label X, Y, Out ? "Speakers or headphones" : "Microphone", D.Name
+		C.set_font "Sans 13"
+		str Shown = look.fitted C, D.Said, 130.0
+		stepper_as Right, Y, Z_SND_PICK, Which * 2, Shown, Out ? "Speakers or headphones" : "Microphone"
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Volume", ""
+		double Tw = 200.0
+		SndSliderX = Right - 64.0 - Tw
+		SndSliderW = Tw
+		double Share = (double)(D.Level > 100 ? 100 : D.Level) / 100.0
+		C.set_color TRACK
+		C.fill_round_rectangle SndSliderX, Y + 27.0, Tw, 4.0, 2.0
+		C.set_color D.Muted ? FAINT : ACCENT
+		C.fill_round_rectangle SndSliderX, Y + 27.0, Tw * Share, 4.0, 2.0
+		C.fill_circle SndSliderX + Tw * Share, Y + 29.0, 8.0
+		C.set_font "Sans 13"
+		C.set_color TEXT
+		str V = D.Level.text + "%"
+		C.write Right - C.text_width(V), Y + 21.0, V
+		zone_at SndSliderX - 10.0, Y + 12.0, Tw + 20.0, 34.0, Z_SND_SLIDE, Which
+		int Part = C.part "slider", Out ? "Volume" : "Microphone volume", SndSliderX, Y + 12.0, Tw, 34.0
+		C.part_detail Part, V
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Muted", ""
+		look.switch C, Right - 36.0, Y + 20.0, D.Muted
+		zone_at Right - 60.0, Y + 10.0, 60.0, 40.0, Z_SND_MUTE, Which
+		int Sw = C.part "switch", Out ? "Muted" : "Microphone muted", Right - 36.0, Y + 20.0, 36.0, 20.0
+		C.part_selected Sw, D.Muted
+		return Y + ROW + 14.0
+	}
+
+	void draw_sound double Mx, double My, double Mw {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Sound"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, look.fitted(C, "Set at once, and kept (PipeWire keeps them): nothing to save.", W)
+		double Y = My + 92.0
+		Y = draw_sound_part X, Y, W, Right, 0
+		draw_sound_part X, Y, W, Right, 1
 	}
 
 	// ---- the Camera page: the camera to use, and its settings, kept by
@@ -941,7 +1088,8 @@ object settings : gui.window {
 		// the camera to use
 		row_line X, Y, W
 		row_label X, Y, "Camera to use", "camera.choose \"" + Cams[CamAt].name + "\""
-		str Shown = look.fitted C, Cams[CamAt].name, 140.0
+		C.set_font "Sans 13"
+		str Shown = look.fitted C, Cams[CamAt].name, 130.0
 		stepper_as Right, Y, Z_CAM_PICK, 0, Shown, "Camera to use"
 		Y += ROW
 		// its settings, as many as fit
@@ -969,7 +1117,8 @@ object settings : gui.window {
 				list long Values = Ctls[I].choice_values
 				int At = (int)Values.find(Ctls[I].value)
 				str Now = At >= 0 && At < (int)Choices.length ? cam_words(Choices[At]) : Ctls[I].value.text
-				Now = look.fitted C, Now, 140.0
+				C.set_font "Sans 13"
+				Now = look.fitted C, Now, 130.0
 				stepper_as Right, Y - 8.0, Z_CAM_CHOICE, I * 2, Now, cam_words(Ctls[I].name)
 			} else {
 				long Least = Ctls[I].least
@@ -2803,11 +2952,11 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -3004,6 +3153,14 @@ object settings : gui.window {
 			Field = F_SEARCH
 		} else if Kind == Z_SEG {
 			chose I / 10, I % 10
+		} else if Kind == Z_SND_PICK {
+			snd_pick I / 2, I % 2 == 0 ? -1 : 1
+		} else if Kind == Z_SND_SLIDE {
+			SndDrag = I
+			snd_slide I, (double)C.mouse_x
+			snd_set_level I
+		} else if Kind == Z_SND_MUTE {
+			snd_mute I
 		} else if Kind == Z_CAM_PICK {
 			cam_pick I == 0 ? -1 : 1
 		} else if Kind == Z_CAM_SLIDE {
@@ -3147,6 +3304,8 @@ object settings : gui.window {
 		}
 		if Page == CAMERA && Was != CAMERA {
 			read_cameras
+		} else if Page == SOUND {
+			read_sound
 		} else if Page == RULES {
 			find_open_apps
 		} else if Page == SCREENS && DraggingScreen < 0 {
@@ -3212,7 +3371,9 @@ object settings : gui.window {
 	}
 
 	void moved {
-		if CamDrag >= 0 && gui.mouse_held {
+		if SndDrag >= 0 && gui.mouse_held {
+			snd_slide SndDrag, (double)C.mouse_x
+		} else if CamDrag >= 0 && gui.mouse_held {
 			cam_slide CamDrag, (double)C.mouse_x
 		} else if Dragging >= 0 && gui.mouse_held {
 			slid Dragging, slider_value(Dragging, (double)C.mouse_x)
@@ -3227,6 +3388,11 @@ object settings : gui.window {
 	void let_go {
 		Dragging = -1
 		CamDrag = -1
+		if SndDrag >= 0 {
+			// (let go: the volume set, once, where it ended)
+			snd_set_level SndDrag
+			SndDrag = -1
+		}
 		if DraggingScreen >= 0 {
 			drop_screen
 			C.redraw
@@ -3598,13 +3764,15 @@ object settings : gui.window {
 int main int Argc, str Argv[] {
 	settings S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera"}
+		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera", "sound"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
 		if S.Page == RULES {
 			S.find_open_apps
 		} else if S.Page == CAMERA {
 			S.read_cameras
+		} else if S.Page == SOUND {
+			S.read_sound
 		}
 	}
 	S.run
