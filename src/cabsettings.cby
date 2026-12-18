@@ -21,6 +21,7 @@ use files
 use shell
 use directories
 use camera
+use settings
 use processes
 use local look
 use local cabpatch
@@ -38,7 +39,8 @@ const int LOCKING = 7
 const int ACCESS = 8
 const int CAMERA = 9
 const int SOUND = 10
-const int PAGES = 11
+const int PROGRAMS = 11
+const int PAGES = 12
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -81,6 +83,11 @@ const int Z_CAM_RESET = 37
 const int Z_SND_PICK = 38      // Index: 0, 1 the speakers before, next; 2, 3 the microphones'
 const int Z_SND_SLIDE = 39     // 0 the speakers' volume, 1 the microphone's
 const int Z_SND_MUTE = 40      // 0 the speakers, 1 the microphone
+const int Z_ICONS = 41         // 0 the icon theme before, 1 the next
+const int Z_P_SWITCH = 42      // Index: a program's setting (Prog * 100 + its index)
+const int Z_P_SLIDE = 43
+const int Z_P_CHOICE = 44      // Index: (Prog * 100 + its index) * 2, and 0 before, 1 next
+const int F_PROG = 1000        // a program's setting typed into: F_PROG + Prog * 100 + its index
 
 // the text fields
 const int F_NONE = 0
@@ -323,7 +330,7 @@ str regex_quoted const str &Text {
 	return Out
 }
 
-object settings : gui.window {
+object settings_window : gui.window {
 	gui.canvas C
 	config_file F
 	bool HasConfig                 // config.cby was there
@@ -354,6 +361,17 @@ object settings : gui.window {
 	int OutAt
 	int InAt
 	int SndDrag = -1            // a volume slider held (0 speakers, 1 microphone)
+	// the Programs page: the icon theme, and each program's own settings,
+	// as it describes them (use settings)
+	list settings.program Progs
+	list str IconThemes
+	str IconTheme
+	int PDrag = -1              // a program's number setting's slider held
+	double PSliderX
+	double PSliderW = 200.0
+	str PText                   // a program's text setting, as it's typed
+	int ProgScroll              // the page scrolled down (pixels)
+	int ProgMost                // and as far as it goes
 	double SndSliderX
 	double SndSliderW
 	int PaletteFor = -1         // the swatch whose colors are open
@@ -593,12 +611,12 @@ object settings : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera", "Sound"}
+		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera", "Sound", "Programs"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera", "volume"}
+		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera", "volume", "launcher"}
 		return Out
 	}
 
@@ -643,6 +661,8 @@ object settings : gui.window {
 			draw_camera Mx, My, Mw, Mh
 		} else if Page == SOUND {
 			draw_sound Mx, My, Mw
+		} else if Page == PROGRAMS {
+			draw_programs Mx, My, Mw, Mh
 		} else {
 			draw_access Mx, My, Mw
 		}
@@ -779,6 +799,187 @@ object settings : gui.window {
 		zone_at Tx - 10.0, Y + 12.0, Tw + 20.0, 34.0, Z_SLIDER, Row
 		int Part = C.part "slider", Name, Tx, Y + 12.0, Tw, 34.0
 		C.part_detail Part, Shown
+	}
+
+	// ---- the Programs page: the icon theme every program shows icons from,
+	// and each program's own settings, as it describes them (use settings):
+	// set at once, in its own file, read as it starts
+
+	void read_programs {
+		Progs = settings.programs
+		IconThemes = settings.icon_themes
+		IconTheme = settings.icon_theme
+		if IconThemes.length > 0 && !IconThemes.contains(IconTheme) {
+			IconThemes.insert 0, IconTheme.copy
+		}
+		ProgScroll = 0
+	}
+
+	void step_icons int Step {
+		if IconThemes.length == 0 {
+			return
+		}
+		int At = (int)IconThemes.find(IconTheme)
+		At = At < 0 ? 0 : (At + Step + (int)IconThemes.length) % (int)IconThemes.length
+		IconTheme = IconThemes[At].copy
+		settings.set_icon_theme IconTheme
+		Note = "Set: programs show icons from " + IconTheme + " as they start"
+		NoteBad = false
+	}
+
+	// a program's setting as it is now
+	str p_value int P, int K const {
+		if P >= (int)Progs.length || K >= (int)Progs[P].items.length {
+			return ""
+		}
+		list settings.item Items = Progs[P].items
+		return Progs[P].value Items[K].name
+	}
+
+	// a program's setting set (at once, in its own file)
+	void p_set int P, int K, const str &Value {
+		if P >= (int)Progs.length {
+			return
+		}
+		list settings.item Items = Progs[P].items
+		if K >= (int)Items.length {
+			return
+		}
+		if p_value(P, K) == Value {
+			return
+		}
+		settings.set Progs[P].id, Items[K].name, Value
+		Note = "Set: " + Progs[P].name + " has it as it next starts"
+		NoteBad = false
+	}
+
+	void p_toggle int P, int K {
+		str V = p_value(P, K).lower
+		bool On = V == "yes" || V == "true" || V == "on" || V == "1"
+		p_set P, K, On ? "no" : "yes"
+	}
+
+	void p_slide int Which, double MouseX {
+		int P = Which / 100
+		int K = Which % 100
+		if P >= (int)Progs.length {
+			return
+		}
+		list settings.item Items = Progs[P].items
+		if K >= (int)Items.length {
+			return
+		}
+		double Share = (MouseX - PSliderX) / PSliderW
+		Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
+		int Least = Items[K].least
+		int Most = Items[K].most
+		int V = Least + (int)(Share * (double)(Most - Least) + 0.5)
+		p_set P, K, V.text
+	}
+
+	void p_choice int P, int K, int Step {
+		if P >= (int)Progs.length {
+			return
+		}
+		list settings.item Items = Progs[P].items
+		if K >= (int)Items.length {
+			return
+		}
+		list str Choices = Items[K].choices
+		if Choices.length == 0 {
+			return
+		}
+		int At = (int)Choices.find(p_value(P, K))
+		At = At < 0 ? 0 : (At + Step + (int)Choices.length) % (int)Choices.length
+		p_set P, K, Choices[At]
+	}
+
+	void draw_programs double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Programs"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, look.fitted(C, "Every program's settings, here and in each: set at once, had as it next starts.", W)
+		double Top = My + 84.0
+		double Bottom = My + Mh - SAVE_BAR - 14.0
+		C.clip Mx, Top, Mw, Bottom - Top
+		double Y = Top + 8.0 - (double)ProgScroll
+		// every program's: the icon theme
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "EVERY PROGRAM"
+		Y += 22.0
+		row_line X, Y, W
+		row_label X, Y, "Icons", "the icon theme: cabbar's, CabRider's, the launcher's"
+		C.set_font "Sans 13"
+		str Shown = look.fitted C, IconTheme, 130.0
+		stepper_as Right, Y, Z_ICONS, 0, Shown, "Icons"
+		Y += ROW + 14.0
+		// each program's own
+		PSliderX = Right - 64.0 - PSliderW
+		for p in Progs.length {
+			int P = (int)p
+			list settings.item Items = Progs[P].items
+			C.set_font "Sans Bold 11"
+			C.set_color SUBTEXT
+			C.write X, Y, Progs[P].name.upper
+			Y += 22.0
+			for k in Items.length {
+				int K = (int)k
+				int Id = P * 100 + K
+				str V = p_value P, K
+				row_line X, Y, W
+				row_label X, Y, Items[K].words, Progs[P].id + " " + Items[K].name + " " + V
+				str Kind = Items[K].kind
+				if Kind == "switch" {
+					str L = V.lower
+					bool On = L == "yes" || L == "true" || L == "on" || L == "1"
+					look.switch C, Right - 36.0, Y + 20.0, On
+					zone_at Right - 60.0, Y + 10.0, 60.0, 40.0, Z_P_SWITCH, Id
+					int Part = C.part "switch", Items[K].words, Right - 36.0, Y + 20.0, 36.0, 20.0
+					C.part_selected Part, On
+				} else if Kind == "number" {
+					int Least = Items[K].least
+					int Most = Items[K].most
+					int N = V.is_int ? V.to_int : Least
+					double Share = Most > Least ? (double)(N - Least) / (double)(Most - Least) : 0.0
+					Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
+					C.set_color TRACK
+					C.fill_round_rectangle PSliderX, Y + 27.0, PSliderW, 4.0, 2.0
+					C.set_color ACCENT
+					C.fill_round_rectangle PSliderX, Y + 27.0, PSliderW * Share, 4.0, 2.0
+					C.fill_circle PSliderX + PSliderW * Share, Y + 29.0, 8.0
+					C.set_font "Sans 13"
+					C.set_color TEXT
+					C.write Right - C.text_width(N.text), Y + 21.0, N.text
+					zone_at PSliderX - 10.0, Y + 12.0, PSliderW + 20.0, 34.0, Z_P_SLIDE, Id
+					int Part = C.part "slider", Items[K].words, PSliderX, Y + 12.0, PSliderW, 34.0
+					C.part_detail Part, N.text
+				} else if Kind == "choice" {
+					C.set_font "Sans 13"
+					str Now = look.fitted C, V, 130.0
+					stepper_as Right, Y, Z_P_CHOICE, Id * 2, Now, Items[K].words
+				} else {
+					str T = Field == F_PROG + Id ? PText.copy : V.copy
+					text_field Right - 260.0, Y + 12.0, 260.0, F_PROG + Id, T, Kind == "folder" ? "a folder" : "", Items[K].words
+				}
+				Y += ROW
+			}
+			Y += 14.0
+		}
+		if Progs.length == 0 {
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			C.write X, Y + 6.0, "No program here says what its settings are yet."
+		}
+		C.unclip
+		// (how far it can be scrolled)
+		ProgMost = (int)(Y + (double)ProgScroll - Bottom) + 20
+		ProgMost = ProgMost < 0 ? 0 : ProgMost
 	}
 
 	// ---- the Sound page: the speakers (or headphones) that play, and the
@@ -2952,11 +3153,11 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio", "Programs icons icon theme cabrider cabemu cabview settings"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND, PROGRAMS}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -3153,6 +3354,15 @@ object settings : gui.window {
 			Field = F_SEARCH
 		} else if Kind == Z_SEG {
 			chose I / 10, I % 10
+		} else if Kind == Z_ICONS {
+			step_icons I == 0 ? -1 : 1
+		} else if Kind == Z_P_SWITCH {
+			p_toggle I / 100, I % 100
+		} else if Kind == Z_P_SLIDE {
+			PDrag = I
+			p_slide I, (double)C.mouse_x
+		} else if Kind == Z_P_CHOICE {
+			p_choice (I / 2) / 100, (I / 2) % 100, I % 2 == 0 ? -1 : 1
 		} else if Kind == Z_SND_PICK {
 			snd_pick I / 2, I % 2 == 0 ? -1 : 1
 		} else if Kind == Z_SND_SLIDE {
@@ -3225,6 +3435,11 @@ object settings : gui.window {
 			changed Name
 		} else if Kind == Z_FIELD {
 			Field = I
+			if I >= F_PROG {
+				int P = (I - F_PROG) / 100
+				int K = (I - F_PROG) % 100
+				PText = p_value P, K
+			}
 		} else if Kind == Z_SAVE {
 			save
 		} else if Kind == Z_UNDO {
@@ -3306,6 +3521,8 @@ object settings : gui.window {
 			read_cameras
 		} else if Page == SOUND {
 			read_sound
+		} else if Page == PROGRAMS {
+			read_programs
 		} else if Page == RULES {
 			find_open_apps
 		} else if Page == SCREENS && DraggingScreen < 0 {
@@ -3371,7 +3588,9 @@ object settings : gui.window {
 	}
 
 	void moved {
-		if SndDrag >= 0 && gui.mouse_held {
+		if PDrag >= 0 && gui.mouse_held {
+			p_slide PDrag, (double)C.mouse_x
+		} else if SndDrag >= 0 && gui.mouse_held {
 			snd_slide SndDrag, (double)C.mouse_x
 		} else if CamDrag >= 0 && gui.mouse_held {
 			cam_slide CamDrag, (double)C.mouse_x
@@ -3388,6 +3607,7 @@ object settings : gui.window {
 	void let_go {
 		Dragging = -1
 		CamDrag = -1
+		PDrag = -1
 		if SndDrag >= 0 {
 			// (let go: the volume set, once, where it ended)
 			snd_set_level SndDrag
@@ -3407,6 +3627,10 @@ object settings : gui.window {
 		if (double)C.mouse_x < SIDE {
 			// (the pages, with the wheel over their card)
 			go_to Steps > 0.0 ? (Page > 0 ? Page - 1 : 0) : (Page < PAGES - 1 ? Page + 1 : Page)
+		} else if Page == PROGRAMS && Search.length == 0 {
+			ProgScroll = Steps > 0.0 ? ProgScroll - 60 : ProgScroll + 60
+			ProgScroll = ProgScroll > ProgMost ? ProgMost : ProgScroll
+			ProgScroll = ProgScroll < 0 ? 0 : ProgScroll
 		} else if Page == KEYS && Search.length == 0 {
 			int Most = (int)Binds.length - KeysShown
 			KeysFrom = Steps > 0.0 ? KeysFrom - 2 : KeysFrom + 2
@@ -3423,6 +3647,11 @@ object settings : gui.window {
 
 	// a field left: what was typed in it kept
 	void leave_field {
+		if Field >= F_PROG {
+			int P = (Field - F_PROG) / 100
+			int K = (Field - F_PROG) % 100
+			p_set P, K, PText.trim
+		}
 		if Field == F_LAYOUT || Field == F_VARIANT || Field == F_OPTIONS {
 			str Now = conf.quoted(Layout.trim) + ", " + conf.quoted(Variant.trim) + ", " + conf.quoted(Options.trim)
 			if F.value("keyboard").trim != Now {
@@ -3570,7 +3799,9 @@ object settings : gui.window {
 	}
 
 	str field_text {
-		if Field == F_SEARCH {
+		if Field >= F_PROG {
+			return PText.copy
+		} else if Field == F_SEARCH {
 			return Search.copy
 		} else if Field == F_DOES {
 			return Does.copy
@@ -3593,7 +3824,9 @@ object settings : gui.window {
 	}
 
 	void set_field_text const str &T {
-		if Field == F_SEARCH {
+		if Field >= F_PROG {
+			PText = T.copy
+		} else if Field == F_SEARCH {
 			Search = T.copy
 		} else if Field == F_DOES {
 			Does = T.copy
@@ -3762,9 +3995,9 @@ object settings : gui.window {
 }
 
 int main int Argc, str Argv[] {
-	settings S
+	settings_window S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera", "sound"}
+		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera", "sound", "programs"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
 		if S.Page == RULES {
@@ -3773,6 +4006,8 @@ int main int Argc, str Argv[] {
 			S.read_cameras
 		} else if S.Page == SOUND {
 			S.read_sound
+		} else if S.Page == PROGRAMS {
+			S.read_programs
 		}
 	}
 	S.run

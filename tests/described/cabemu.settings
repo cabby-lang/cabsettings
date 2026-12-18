@@ -1,0 +1,5 @@
+name Cabemu
+icon terminal
+size | number 8 32 | 13 | The text's size
+shell | text | | The shell it runs ("": yours)
+kept | choice 1000 5000 20000 100000 | 20000 | Lines of history kept
