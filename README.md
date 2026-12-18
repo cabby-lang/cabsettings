@@ -31,8 +31,10 @@ config.cby) shows within a couple of seconds.
 - **Looks**, in two parts:
   - *Windows*: Cabby style or minimal, the corners, the gap between windows,
     the highlight round the focused one, how see-through windows are, the
-    animations, and the colours. A preview, drawn from the same numbers,
-    shows them as you go. (Changing the style writes a new `config.cby` in
+    animations, and the colours; and the tiling: smart (each new window
+    splits the one you're in) or a master and a stack, and no gaps round a
+    window alone. A preview, drawn from the same numbers, shows them as you
+    go. (Changing the style writes a new `config.cby` in
     that style, as `cabpatch --new-config` does, yours kept as
     `config.cby.old`; the programs' look changed here goes with it.)
   - *Programs*: the look CabRider, Cabemu, Cabview, cabbar and Cabsettings
