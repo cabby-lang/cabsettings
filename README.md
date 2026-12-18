@@ -87,6 +87,10 @@ config.cby) shows within a couple of seconds.
   you watch. Saved in `~/.config/cabby/camera` by the camera's name, and
   set again by Cabpatch as you log in (a camera forgets them when it's
   unplugged). "As it starts" puts them all back.
+- **Sound**: the speakers or headphones that play and the microphone that
+  listens (‹ › between them), how loud each is, and muted or not. Set at
+  once, by `pactl` (PipeWire's, or PulseAudio's), which keeps them:
+  nothing to save.
 
 The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.

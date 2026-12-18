@@ -150,3 +150,19 @@ grep -q "^chosen Test pattern$" "$XDG_CONFIG_HOME/cabby/camera" || fail "the cam
 grep -q "^keep Test pattern	brightness	6[0-4]$" "$XDG_CONFIG_HOME/cabby/camera" && grep -q "^keep Test pattern	auto_exposure	0$" "$XDG_CONFIG_HOME/cabby/camera" || fail "its settings, kept: $(cat "$XDG_CONFIG_HOME/cabby/camera" 2>/dev/null)"
 echo "$out" | grep -q "said: Saved" || fail "said it was saved: $out"
 echo "ok   Camera: its brightness and exposure changed, and kept by its name"
+
+# sound (a pretend pactl): the next speakers (headphones) chosen, made
+# louder, and the microphone muted: each set at once
+mkdir -p "$WORK/pactl"
+ln -sf "$HERE/fake_pactl.py" "$WORK/pactl/pactl"
+export PACTL_STATE=$WORK/pactl/state
+rm -f "$PACTL_STATE"
+PATH=$WORK/pactl:$PATH window sound "press 1 1110 203; wait 50; press 1 1024 264; wait 50; press 1 1109 550; wait 50; $(shot sound)" >/dev/null
+python3 - "$PACTL_STATE" <<'PY' || fail "sound: $(cat "$PACTL_STATE" 2>/dev/null)"
+import json, sys
+st = json.load(open(sys.argv[1]))
+assert st["sink"] == "bluez_output.headphones", st["sink"]
+assert [d["level"] for d in st["sinks"] if d["name"] == "bluez_output.headphones"][0] in range(78, 83)
+assert [d["mute"] for d in st["sources"] if d["name"] == "alsa_input.mic"][0] is True
+PY
+echo "ok   Sound: headphones chosen, louder, and the microphone muted, at once"
