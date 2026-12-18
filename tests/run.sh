@@ -39,12 +39,13 @@ CONFIG=$XDG_CONFIG_HOME/cabpatch/config.cby
 window() { CABBY_GUI_SCRIPT="wait 300; $2 close" env -u SDL_VIDEO_DRIVER "$APP" $1 2>&1 | grep -v '^cabpatch:' || true; }
 
 fresh
-out=$(window looks "$(shot looks) press 1 736 300; wait 50; $(shot looks-changed) press-key Ctrl+S; wait 50;")
+out=$(window looks "$(shot looks) press 1 736 300; wait 50; press 1 772 546; wait 50; $(shot looks-changed) press-key Ctrl+S; wait 50;")
 grep -q "^	cabpatch.gap 30$" "$CONFIG" || fail "the gap's slider, saved: $(grep gap "$CONFIG")"
+grep -q "^	cabpatch.menu_fade 0.3$" "$CONFIG" || fail "windows faint behind a menu, saved: $(grep menu_fade "$CONFIG")"
 grep -q "^	cabpatch.corners 10$" "$CONFIG" || fail "the rest as it was"
 [ -f "$CONFIG.before-settings" ] || fail "the config as it was, kept"
 echo "$out" | grep -q "said: Saved: Cabpatch isn't running" || fail "said it was saved: $out"
-echo "ok   Looks: a slider, saved, the rest as it was"
+echo "ok   Looks: a slider and the windows behind a menu, saved, the rest as it was"
 
 fresh
 window background "wait 200; $(shot background) press 1 465 181; wait 50; $(shot background-chosen) press-key Ctrl+S; wait 50;" >/dev/null
