@@ -121,11 +121,13 @@ grep -q '^	cabpatch.rule "cabrider", "borderless headerless workspace ' "$CONFIG
 echo "ok   Window rules: an option, a workspace, and a rule for a program that's open"
 
 fresh
-window screens "press 1 908 575; wait 50; press 1 748 258; wait 50; press 1 940 451; wait 50; $(shot screens) press-key Ctrl+S; wait 50;" >/dev/null
+window screens "press 1 908 432; wait 50; press 1 746 218; wait 50; press 1 704 371; wait 50; press 1 980 494; wait 50; press 1 1110 557; wait 50; $(shot screens) press-key Ctrl+S; wait 50;" >/dev/null
 grep -q '^	cabpatch.output_scale "eDP-1", 1$' "$CONFIG" || fail "a screen's scale: $(grep output "$CONFIG")"
 grep -q '^	cabpatch.output_mode "HDMI-A-1", "1920x1080@60"$' "$CONFIG" || fail "a screen's size, smaller: $(grep output "$CONFIG")"
+grep -q '^	cabpatch.output_rotation "HDMI-A-1", 90$' "$CONFIG" || fail "a screen turned: $(grep output "$CONFIG")"
 grep -q '^	cabpatch.output "eDP-1", 0, 0$' "$CONFIG" && grep -q '^	cabpatch.output "HDMI-A-1", 1920, 0$' "$CONFIG" || fail "the screens beside each other, the bigger one's neighbour moved along: $(grep output "$CONFIG")"
-echo "ok   Screens: a scale and a size, and their places kept beside each other"
+grep -q '^	cabpatch.pen_screen "eDP-1"$' "$CONFIG" || fail "the pen's screen: $(grep pen "$CONFIG")"
+echo "ok   Screens: a scale, a size and a turn, their places kept beside each other, and the pen's screen"
 
 fresh
 rm -f "$WORK/stopped"

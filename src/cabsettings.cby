@@ -193,6 +193,7 @@ struct screen_info {
 	int Height
 	str Hz             // its refresh: "144", "59.951" ("": as it is)
 	str Scale          // "1.5"
+	str Turn           // how it's turned: "0", "90", "180", "270"
 	list str Modes     // "2560x1440@144"
 	str About          // its make and model
 }
@@ -356,6 +357,8 @@ object settings : gui.window {
 	str App                     // a new rule's program
 	// Screens
 	list screen_info Screens
+	list str Pens                // the tablets and touchscreens there are (Cabpatch's msg inputs): their names
+	list str Fingers
 	bool ScreensLive            // as Cabpatch says (else as config.cby has them)
 	int Screen                  // the one chosen
 	int DraggingScreen = -1
@@ -1660,9 +1663,13 @@ object settings : gui.window {
 				if W[7] != "-" {
 					Sc.Modes = W[7].split ","
 				}
+				// (how it's turned, before its make and model, from a Cabpatch that says it)
+				list str Turns = {"0", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"}
+				int From = W.length >= 9 && Turns.contains(W[8]) ? 9 : 8
+				Sc.Turn = From == 9 ? W[8].copy : "0"
 				str About = ""
-				for i in W.length - 8 {
-					About = (About + " " + W[i + 8]).trim
+				for i in W.length - From {
+					About = (About + " " + W[i + From]).trim
 				}
 				Sc.About = About
 				Screens.add Sc
@@ -1672,7 +1679,7 @@ object settings : gui.window {
 		// (config.cby's places, modes and scales, saved or not)
 		for i in F.Lines.length {
 			call_line Cl = conf.call_of F.Lines[i]
-			if !Cl.Live || (Cl.Name != "output" && Cl.Name != "output_mode" && Cl.Name != "output_scale") {
+			if !Cl.Live || (Cl.Name != "output" && Cl.Name != "output_mode" && Cl.Name != "output_scale" && Cl.Name != "output_rotation") {
 				continue
 			}
 			list str A = conf.args Cl.Args
@@ -1696,6 +1703,7 @@ object settings : gui.window {
 				Sc.Width = 1920
 				Sc.Height = 1080
 				Sc.Scale = "1"
+				Sc.Turn = "0"
 				Screens.add Sc
 				At = (int)Screens.length - 1
 			}
@@ -1712,20 +1720,47 @@ object settings : gui.window {
 				}
 			} else if Cl.Name == "output_scale" {
 				Screens[At].Scale = A[1].copy
+			} else if Cl.Name == "output_rotation" {
+				Screens[At].Turn = A[1].trim
 			}
 		}
 		Screen = Screen < (int)Screens.length ? Screen : 0
+		// (the tablets and touchscreens)
+		Pens.clear
+		Fingers.clear
+		if cabpatch_running {
+			for L in cabpatch.run("inputs").split "\n" {
+				list str W = L.split " "
+				if W.length < 3 {
+					continue
+				}
+				str Name = W[2 to].join " "
+				if W[0] == "tablet" {
+					Pens.add Name
+				} else if W[0] == "touch" {
+					Fingers.add Name
+				}
+			}
+		}
 	}
 
-	// a screen's size on the desktop: its mode's, less its scale
+	// a screen's size on the desktop: its mode's, less its scale, and the
+	// other way round if it's turned a quarter
+	bool sideways int I {
+		str T = Screens[I].Turn.copy
+		return T == "90" || T == "270" || T == "flipped-90" || T == "flipped-270"
+	}
+
 	double laid_width int I {
 		double S = Screens[I].Scale.to_double
-		return (double)Screens[I].Width / (S > 0.0 ? S : 1.0)
+		int Across = sideways(I) ? Screens[I].Height : Screens[I].Width
+		return (double)Across / (S > 0.0 ? S : 1.0)
 	}
 
 	double laid_height int I {
 		double S = Screens[I].Scale.to_double
-		return (double)Screens[I].Height / (S > 0.0 ? S : 1.0)
+		int Down = sideways(I) ? Screens[I].Width : Screens[I].Height
+		return (double)Down / (S > 0.0 ? S : 1.0)
 	}
 
 	void draw_screens double Mx, double My, double Mw, double Mh {
@@ -1737,13 +1772,13 @@ object settings : gui.window {
 		C.write X, My + 24.0, "Screens"
 		C.set_font "Sans 13"
 		C.set_color SUBTEXT
-		str Says = ScreensLive ? "Drag a screen to where it is beside the others; click one for its size, refresh and scale." : cabpatch_running ? "Cabpatch didn't say what screens there are (an older one?): these are as config.cby places them." : "Cabpatch isn't running, so these are as config.cby places them."
+		str Says = ScreensLive ? "Drag a screen to where it is beside the others; click one for its size, scale and turn." : cabpatch_running ? "Cabpatch didn't say what screens there are (an older one?): these are as config.cby places them." : "Cabpatch isn't running, so these are as config.cby places them."
 		C.write X, My + 54.0, look.fitted(C, Says, W)
 		// the map: every screen, fitted in
 		double Ax = X
 		double Ay = My + 84.0
 		double Aw = W
-		double Ah = 230.0
+		double Ah = 150.0
 		C.set_color FIELD
 		C.fill_round_rectangle Ax, Ay, Aw, Ah, look.control_radius
 		if Screens.length == 0 {
@@ -1777,7 +1812,7 @@ object settings : gui.window {
 			double Wide = Far - Left
 			double High = Low - Top
 			double Room = Wide > High ? Wide : High
-			Room = Room * 0.25
+			Room = Room * 0.12
 			double Fit = (Aw - 40.0) / (Wide + 2.0 * Room)
 			double Fit2 = (Ah - 40.0) / (High + 2.0 * Room * 0.5)
 			MapScale = Fit < Fit2 ? Fit : Fit2
@@ -1821,17 +1856,69 @@ object settings : gui.window {
 		Y += 30.0
 		str Mode = Screens[I].Width.text + "x" + Screens[I].Height.text + (Screens[I].Hz.length > 0 ? "@" + Screens[I].Hz : "")
 		row_line X, Y, W
-		row_label X, Y, "Size", "cabpatch.output_mode \"" + Screens[I].Name + "\", \"" + Mode + "\""
-		stepper Right, Y, 0, Screens[I].Width.text + " × " + Screens[I].Height.text, "Its size"
-		Y += ROW
-		row_line X, Y, W
-		row_label X, Y, "Refresh", Screens[I].Modes.length == 0 ? "(this screen says none)" : "how many times a second it's drawn"
+		row_label X, Y, "Size and refresh", "cabpatch.output_mode \"" + Screens[I].Name + "\", \"" + Mode + "\""
+		stepper Right - 226.0, Y, 0, Screens[I].Width.text + " × " + Screens[I].Height.text, "Its size"
 		stepper Right, Y, 2, Screens[I].Hz.length > 0 ? Screens[I].Hz + " Hz" : "As it is", "Its refresh"
 		Y += ROW
 		row_line X, Y, W
 		row_label X, Y, "Scale", "cabpatch.output_scale \"" + Screens[I].Name + "\", " + Screens[I].Scale
 		list str Scales = {"1", "1.25", "1.5", "1.75", "2"}
 		segments Right, Y, 8, Scales, (int)Scales.find(Screens[I].Scale)
+		Y += ROW
+		row_line X, Y, W
+		row_label X, Y, "Turned", "cabpatch.output_rotation \"" + Screens[I].Name + "\", " + Screens[I].Turn
+		list str Turns = {"As it stands", "90°", "180°", "270°"}
+		list str Degrees = {"0", "90", "180", "270"}
+		segments Right, Y, 14, Turns, (int)Degrees.find(Screens[I].Turn)
+		Y += ROW
+		// the pen's screen, and the fingers', if there's a tablet or a touchscreen
+		if Pens.length > 0 {
+			row_line X, Y, W
+			row_label X, Y, "The pen goes over", look.fitted(C, Pens[0], 300.0)
+			stepper Right, Y, 4 + 2, input_screen_said("pen_screen"), "The pen's screen"
+			Y += ROW
+		}
+		if Fingers.length > 0 {
+			row_line X, Y, W
+			row_label X, Y, "Touch goes on", look.fitted(C, Fingers[0], 300.0)
+			stepper Right, Y, 4 + 4, input_screen_said("touch_screen"), "The touchscreen's screen"
+		}
+	}
+
+	// pen_screen's or touch_screen's screen, as said: "Found by itself", a name, "Every screen"
+	str input_screen_said const str &Name {
+		str Said = conf.unquoted F.value(Name).trim
+		if Said.length == 0 || Said == "auto" {
+			return "Found by itself"
+		}
+		return Said == "all" ? "Every screen" : Said.copy
+	}
+
+	// the pen's or touch's screen a step along: found by itself, each screen, every screen
+	void step_input_screen const str &Name, bool On {
+		list str Choices = {"auto"}
+		for Sc in Screens {
+			Choices.add Sc.Name.copy
+		}
+		Choices.add "all"
+		str Said = conf.unquoted F.value(Name).trim
+		int At = (int)Choices.find(Said.length > 0 ? Said : "auto")
+		At = At < 0 ? 0 : At
+		At = On ? (At + 1) % (int)Choices.length : (At > 0 ? At - 1 : (int)Choices.length - 1)
+		F.set Name, conf.quoted(Choices[At])
+		changed Name
+	}
+
+	void turn_screen int Choice {
+		list str Degrees = {"0", "90", "180", "270"}
+		int I = Screen
+		if I >= (int)Screens.length {
+			return
+		}
+		Screens[I].Turn = Degrees[Choice].copy
+		F.set_second "output_rotation", Screens[I].Name, Degrees[Choice]
+		changed "screen " + Screens[I].Name
+		place_screens
 	}
 
 	// ‹ Shown ›, right-aligned to Right: Which's smaller (Which) and bigger (Which + 1)
@@ -2363,7 +2450,7 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
@@ -2542,6 +2629,8 @@ object settings : gui.window {
 				GrabX = ((double)C.mouse_x - MapX) / MapScale - Screens[I].X
 				GrabY = ((double)C.mouse_y - MapY) / MapScale - Screens[I].Y
 			}
+		} else if Kind == Z_STEP && I >= 6 {
+			step_input_screen I < 8 ? "pen_screen" : "touch_screen", I % 2 == 1
 		} else if Kind == Z_STEP && I >= 4 {
 			step_cursor_theme I
 		} else if Kind == Z_STEP {
@@ -2657,6 +2746,8 @@ object settings : gui.window {
 			set_look "cards", Choice == 0 ? "yes" : "no"
 		} else if Row == 8 {
 			scale_screen Choice
+		} else if Row == 14 {
+			turn_screen Choice
 		} else if Row >= 11 && Row <= 13 {
 			list str Actions = {"lock", "screens off", "systemctl suspend"}
 			set_idle Actions[Row - 11], idle_seconds(Choice)
