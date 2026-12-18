@@ -141,3 +141,12 @@ grep -q '^	// cabpatch.spawn_once "cabbar"$' "$CONFIG" || fail "one turned off: 
 grep -q '^	cabpatch.spawn_once "nm-applet --indicator"$' "$CONFIG" || fail "one added: $(grep spawn "$CONFIG")"
 grep -q "pkill -x -f -- cabbar" "$WORK/stopped" || fail "the one turned off, stopped: $(cat "$WORK/stopped" 2>/dev/null)"
 echo "ok   Starting up: one turned off (and stopped), one added"
+
+# the camera (Cabby's pretend one): brightness right up, an automatic
+# exposure switched off, saved in Cabby's own camera file, by its name
+fresh
+out=$(CABBY_CAMERA_TEST=1 window camera "pause 200; wait 100; press 1 735 230; wait 50; press 1 790 368; wait 50; $(shot camera) press-key Ctrl+S; wait 50;")
+grep -q "^chosen Test pattern$" "$XDG_CONFIG_HOME/cabby/camera" || fail "the camera chosen, kept: $(cat "$XDG_CONFIG_HOME/cabby/camera" 2>/dev/null)"
+grep -q "^keep Test pattern	brightness	6[0-4]$" "$XDG_CONFIG_HOME/cabby/camera" && grep -q "^keep Test pattern	auto_exposure	0$" "$XDG_CONFIG_HOME/cabby/camera" || fail "its settings, kept: $(cat "$XDG_CONFIG_HOME/cabby/camera" 2>/dev/null)"
+echo "$out" | grep -q "said: Saved" || fail "said it was saved: $out"
+echo "ok   Camera: its brightness and exposure changed, and kept by its name"

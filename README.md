@@ -81,6 +81,12 @@ config.cby) shows within a couple of seconds.
   sleeps, left alone (`cabpatch.idle 300, "lock"`), and whether it locks
   before it sleeps.
 - **Accessibility**: the screen reader (Orca), and programs readable by it.
+- **Camera**: the camera Cabby programs use (`use camera`'s
+  `camera.chosen`), what it sees, live, and its own settings
+  (brightness, contrast, exposure, focus and the rest it has), changed as
+  you watch. Saved in `~/.config/cabby/camera` by the camera's name, and
+  set again by Cabpatch as you log in (a camera forgets them when it's
+  unplugged). "As it starts" puts them all back.
 
 The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.
@@ -90,7 +96,7 @@ Undo, puts back what's changed since it was last saved.
 
 ## Building
 
-Cabby 1.93.0 or newer, with SDL 3:
+Cabby 1.98.0 or newer, with SDL 3:
 
 ```
 make
