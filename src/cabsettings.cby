@@ -20,6 +20,7 @@ use time
 use files
 use shell
 use directories
+use camera
 use processes
 use local look
 use local cabpatch
@@ -34,7 +35,8 @@ const int STARTING = 5
 const int TYPING = 6
 const int LOCKING = 7
 const int ACCESS = 8
-const int PAGES = 9
+const int CAMERA = 9
+const int PAGES = 10
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -69,6 +71,11 @@ const int Z_STEP = 29          // 0, 1: a smaller, bigger size; 2, 3: a slower, 
 const int Z_START_SWITCH = 30
 const int Z_START_DEL = 31
 const int Z_ADD_START = 32
+const int Z_CAM_PICK = 33      // 0 the camera before, 1 the next
+const int Z_CAM_SLIDE = 34     // Index: the setting's
+const int Z_CAM_SWITCH = 35
+const int Z_CAM_CHOICE = 36    // Index: the setting's, times two, and 0 the choice before, 1 the next
+const int Z_CAM_RESET = 37
 
 // the text fields
 const int F_NONE = 0
@@ -324,6 +331,18 @@ object settings : gui.window {
 	// Looks
 	str StyleTo                 // a style to change to ("": none)
 	int Dragging = -1           // a slider held: its row
+	// the Camera page: the cameras, the one shown, its settings as read
+	// (and as they were, for Undo), and its pictures, live
+	list camera.device Cams
+	int CamAt
+	list camera.control Ctls
+	list long CtlWas
+	str ChosenWas               // the camera chosen, as it was
+	camera.stream Live
+	images.picture LiveNow
+	int CamDrag = -1            // a camera setting's slider held
+	double CamSliderX           // (where the sliders are, for the mouse)
+	double CamSliderW
 	int PaletteFor = -1         // the swatch whose colors are open
 	int LooksPart               // 0 the windows' (Cabpatch's), 1 the programs'
 	int LookFor = -1            // the programs' color whose colors are open
@@ -404,6 +423,7 @@ object settings : gui.window {
 		on_key typed
 		on_text typed_text_in
 		on_focus focused
+		every time.milliseconds(66), cam_tick
 		Sudo.on_end sudo_done
 		fresh
 		find_pictures
@@ -560,12 +580,12 @@ object settings : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility"}
+		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person"}
+		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera"}
 		return Out
 	}
 
@@ -606,6 +626,8 @@ object settings : gui.window {
 			draw_locking Mx, My, Mw
 		} else if Page == TYPING {
 			draw_typing Mx, My, Mw
+		} else if Page == CAMERA {
+			draw_camera Mx, My, Mw, Mh
 		} else {
 			draw_access Mx, My, Mw
 		}
@@ -742,6 +764,240 @@ object settings : gui.window {
 		zone_at Tx - 10.0, Y + 12.0, Tw + 20.0, 34.0, Z_SLIDER, Row
 		int Part = C.part "slider", Name, Tx, Y + 12.0, Tw, 34.0
 		C.part_detail Part, Shown
+	}
+
+	// ---- the Camera page: the camera to use, and its settings, kept by
+	// its name (camera.keep: set again as Cabpatch starts), with a live
+	// picture from it
+
+	void read_cameras {
+		Cams = camera.cameras
+		CamAt = 0
+		camera.device Chosen = camera.chosen
+		for i in Cams.length {
+			if Cams[i].path == Chosen.path {
+				CamAt = (int)i
+			}
+		}
+		ChosenWas = Chosen.name
+		read_controls
+	}
+
+	// the camera shown's settings, read, and it opened for its pictures
+	void read_controls {
+		Ctls.clear
+		CtlWas.clear
+		Live.close
+		images.picture None
+		LiveNow = None
+		if CamAt >= (int)Cams.length {
+			return
+		}
+		Ctls = Cams[CamAt].controls
+		for K in Ctls {
+			CtlWas.add K.value
+		}
+		Live.open Cams[CamAt].path, 640, 480
+	}
+
+	// the next picture, while the page shows (a few a second)
+	void cam_tick {
+		if Page != CAMERA || !Live.is_open || Search.length > 0 {
+			return
+		}
+		images.picture P = Live.next 0
+		if !P.is_empty {
+			LiveNow = P
+			C.redraw
+		}
+	}
+
+	// another camera to use
+	void cam_pick int Step {
+		if Cams.length < 2 {
+			return
+		}
+		cam_undo
+		int Count = (int)Cams.length
+		CamAt = (CamAt + Step + Count) % Count
+		read_controls
+		changed "camera"
+	}
+
+	// a setting changed, at once (its picture shows it), and kept on Save
+	void cam_set int I, long Value {
+		if CamAt >= (int)Cams.length || I >= (int)Ctls.length {
+			return
+		}
+		str Name = Ctls[I].name
+		if Cams[CamAt].set Name, Value {
+			Ctls = Cams[CamAt].controls
+			changed "camera"
+		}
+	}
+
+	void cam_slide int I, double MouseX {
+		if I >= (int)Ctls.length || CamSliderW <= 0.0 {
+			return
+		}
+		double Share = (MouseX - CamSliderX) / CamSliderW
+		Share = Share < 0.0 ? 0.0 : Share > 1.0 ? 1.0 : Share
+		long Least = Ctls[I].least
+		long Most = Ctls[I].most
+		long Step = Ctls[I].step > 0 ? Ctls[I].step : 1
+		long V = Least + (long)(Share * (double)(Most - Least) / (double)Step + 0.5) * Step
+		if V != Ctls[I].value {
+			cam_set I, V
+		}
+	}
+
+	// a choice's next (or the one before)
+	void cam_choice int I, int Step {
+		list long Values = Ctls[I].choice_values
+		if Values.length == 0 {
+			return
+		}
+		int At = (int)Values.find(Ctls[I].value)
+		At = At < 0 ? 0 : (At + Step + (int)Values.length) % (int)Values.length
+		cam_set I, Values[At]
+	}
+
+	// back as they were when the page was read (Undo)
+	void cam_undo {
+		if CamAt >= (int)Cams.length {
+			return
+		}
+		for i in Ctls.length {
+			if i < CtlWas.length && Ctls[i].value != CtlWas[i] {
+				Cams[CamAt].set Ctls[i].name, CtlWas[i]
+			}
+		}
+		Ctls = Cams[CamAt].controls
+	}
+
+	// kept: the camera chosen, and each setting not as it starts (those
+	// as it starts forgotten)
+	void cam_keep {
+		if CamAt >= (int)Cams.length {
+			return
+		}
+		str Name = Cams[CamAt].name
+		camera.choose Name
+		camera.forget Name
+		for K in Ctls {
+			if K.value != K.first {
+				camera.keep Name, K.name, K.value
+			}
+		}
+		CtlWas.clear
+		for K in Ctls {
+			CtlWas.add K.value
+		}
+		ChosenWas = Name.copy
+	}
+
+	// a setting's name as people say it: "auto_exposure": "Auto exposure"
+	str cam_words const str &Name const {
+		str W = Name.replace "_", " "
+		return W.length > 0 ? W[0 to 0].upper + W[1 to] : W
+	}
+
+	void draw_camera double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double PreviewW = 300.0
+		double Right = Mx + Mw - 28.0 - PreviewW - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Camera"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		str Says = look.fitted C, "The camera Cabby programs use, and its settings, set again as you log in.", W
+		C.write X, My + 54.0, Says
+		// its picture, live
+		double Px = Right + 28.0
+		double Py = My + 24.0
+		double Ph = PreviewW * 3.0 / 4.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write Px, Py, "WHAT IT SEES"
+		C.set_color "#00000060"
+		C.fill_round_rectangle Px, Py + 22.0, PreviewW, Ph, look.card_radius
+		if !LiveNow.is_empty {
+			C.picture_scaled Px, Py + 22.0, PreviewW, Ph, LiveNow
+		} else {
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			look.write_centered C, Px + PreviewW / 2.0, Py + 22.0 + Ph / 2.0 - 8.0, Cams.length == 0 ? "No camera" : "No picture yet"
+		}
+		double Y = My + 86.0
+		if Cams.length == 0 {
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			C.write X, Y + 20.0, "There's no camera here."
+			return
+		}
+		// the camera to use
+		row_line X, Y, W
+		row_label X, Y, "Camera to use", "camera.choose \"" + Cams[CamAt].name + "\""
+		str Shown = look.fitted C, Cams[CamAt].name, 140.0
+		stepper_as Right, Y, Z_CAM_PICK, 0, Shown, "Camera to use"
+		Y += ROW
+		// its settings, as many as fit
+		double Tw = 200.0
+		CamSliderX = Right - 64.0 - Tw
+		CamSliderW = Tw
+		double Bottom = My + Mh - SAVE_BAR - 60.0
+		for i in Ctls.length {
+			if Y + 46.0 > Bottom {
+				break
+			}
+			int I = (int)i
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			C.set_color TEXT
+			C.write X, Y + 14.0, cam_words(Ctls[I].name)
+			if Ctls[I].kind == "switch" {
+				bool On = Ctls[I].value != 0
+				look.switch C, Right - 36.0, Y + 14.0, On
+				zone_at Right - 60.0, Y + 4.0, 60.0, 40.0, Z_CAM_SWITCH, I
+				int Part = C.part "switch", cam_words(Ctls[I].name), Right - 36.0, Y + 14.0, 36.0, 20.0
+				C.part_selected Part, On
+			} else if Ctls[I].kind == "choice" {
+				list str Choices = Ctls[I].choices
+				list long Values = Ctls[I].choice_values
+				int At = (int)Values.find(Ctls[I].value)
+				str Now = At >= 0 && At < (int)Choices.length ? cam_words(Choices[At]) : Ctls[I].value.text
+				Now = look.fitted C, Now, 140.0
+				stepper_as Right, Y - 8.0, Z_CAM_CHOICE, I * 2, Now, cam_words(Ctls[I].name)
+			} else {
+				long Least = Ctls[I].least
+				long Most = Ctls[I].most
+				long Now = Ctls[I].value
+				double Share = Most > Least ? (double)(Now - Least) / (double)(Most - Least) : 0.0
+				C.set_color TRACK
+				C.fill_round_rectangle CamSliderX, Y + 21.0, Tw, 4.0, 2.0
+				C.set_color ACCENT
+				C.fill_round_rectangle CamSliderX, Y + 21.0, Tw * Share, 4.0, 2.0
+				C.fill_circle CamSliderX + Tw * Share, Y + 23.0, 8.0
+				C.set_font "Sans 13"
+				C.set_color TEXT
+				str V = Ctls[I].value.text
+				C.write Right - C.text_width(V), Y + 15.0, V
+				zone_at CamSliderX - 10.0, Y + 6.0, Tw + 20.0, 34.0, Z_CAM_SLIDE, I
+				int Part = C.part "slider", cam_words(Ctls[I].name), CamSliderX, Y + 6.0, Tw, 34.0
+				C.part_detail Part, V
+			}
+			Y += 46.0
+		}
+		// all back as it starts
+		Y += 10.0
+		C.set_font "Sans 13"
+		double Bw = C.text_width("As it starts") + 28.0
+		look.button C, X, Y, Bw, "As it starts", BORDER, TEXT
+		zone_at X, Y, Bw, 32.0, Z_CAM_RESET, 0
+		C.part "button", "Every setting as the camera starts", X, Y, Bw, 32.0
 	}
 
 	// the value a slider's at, from where the mouse is
@@ -1929,6 +2185,11 @@ object settings : gui.window {
 
 	// ‹ Shown ›, right-aligned to Right: Which's smaller (Which) and bigger (Which + 1)
 	void stepper double Right, double Y, int Which, const str &Shown, const str &Name {
+		stepper_as Right, Y, Z_STEP, Which, Shown, Name
+	}
+
+	// (a stepper whose zones are of another kind: Kind, Which and Which + 1)
+	void stepper_as double Right, double Y, int Kind, int Which, const str &Shown, const str &Name {
 		C.set_font "Sans 13"
 		double Tw = 150.0
 		double Sx = Right - Tw - 64.0
@@ -1938,8 +2199,8 @@ object settings : gui.window {
 		look.button C, Right - 32.0, Y + 14.0, 30.0, "›", BORDER, TEXT
 		C.set_color TEXT
 		C.write Sx + 32.0 + (Tw - C.text_width(Shown)) / 2.0, Y + 21.0, Shown
-		zone_at Sx + 2.0, Y + 14.0, 30.0, 32.0, Z_STEP, Which
-		zone_at Right - 32.0, Y + 14.0, 30.0, 32.0, Z_STEP, Which + 1
+		zone_at Sx + 2.0, Y + 14.0, 30.0, 32.0, Kind, Which
+		zone_at Right - 32.0, Y + 14.0, 30.0, 32.0, Kind, Which + 1
 		C.part "button", Name + ": smaller, now " + Shown, Sx + 2.0, Y + 14.0, 30.0, 32.0
 		C.part "button", Name + ": bigger, now " + Shown, Right - 32.0, Y + 14.0, 30.0, 32.0
 	}
@@ -2542,11 +2803,11 @@ object settings : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -2743,6 +3004,19 @@ object settings : gui.window {
 			Field = F_SEARCH
 		} else if Kind == Z_SEG {
 			chose I / 10, I % 10
+		} else if Kind == Z_CAM_PICK {
+			cam_pick I == 0 ? -1 : 1
+		} else if Kind == Z_CAM_SLIDE {
+			CamDrag = I
+			cam_slide I, (double)C.mouse_x
+		} else if Kind == Z_CAM_SWITCH {
+			cam_set I, Ctls[I].value == 0 ? 1 : 0
+		} else if Kind == Z_CAM_CHOICE {
+			cam_choice I / 2, I % 2 == 0 ? -1 : 1
+		} else if Kind == Z_CAM_RESET {
+			for i in Ctls.length {
+				cam_set (int)i, Ctls[i].first
+			}
 		} else if Kind == Z_SLIDER {
 			Dragging = I
 			slid I, slider_value(I, (double)C.mouse_x)
@@ -2797,6 +3071,7 @@ object settings : gui.window {
 		} else if Kind == Z_SAVE {
 			save
 		} else if Kind == Z_UNDO {
+			cam_undo
 			fresh
 			Note = "As it was"
 			NoteBad = false
@@ -2864,9 +3139,15 @@ object settings : gui.window {
 		if P >= 100 {
 			LooksPart = P / 100 - 1
 		}
+		int Was = Page
 		Page = P % 100
 		Search = ""
-		if Page == RULES {
+		if Was == CAMERA && Page != CAMERA {
+			Live.close
+		}
+		if Page == CAMERA && Was != CAMERA {
+			read_cameras
+		} else if Page == RULES {
 			find_open_apps
 		} else if Page == SCREENS && DraggingScreen < 0 {
 			read_screens
@@ -2931,7 +3212,9 @@ object settings : gui.window {
 	}
 
 	void moved {
-		if Dragging >= 0 && gui.mouse_held {
+		if CamDrag >= 0 && gui.mouse_held {
+			cam_slide CamDrag, (double)C.mouse_x
+		} else if Dragging >= 0 && gui.mouse_held {
 			slid Dragging, slider_value(Dragging, (double)C.mouse_x)
 		} else if DraggingScreen >= 0 && gui.mouse_held {
 			int I = DraggingScreen
@@ -2943,6 +3226,7 @@ object settings : gui.window {
 
 	void let_go {
 		Dragging = -1
+		CamDrag = -1
 		if DraggingScreen >= 0 {
 			drop_screen
 			C.redraw
@@ -3187,6 +3471,16 @@ object settings : gui.window {
 		if Changed.length == 0 {
 			return
 		}
+		// (the camera's: Cabby's own file, ~/.config/cabby/camera, not config.cby)
+		if Changed.contains "camera" {
+			cam_keep
+			Changed.remove_at Changed.find("camera")
+			if Changed.length == 0 {
+				Note = "Saved"
+				NoteBad = false
+				return
+			}
+		}
 		bool Login = LoginPicture.length > 0
 		bool Paper = Changed.contains "wallpaper"
 		bool OnlyLogin = Changed.length == 1 && Login
@@ -3304,11 +3598,13 @@ object settings : gui.window {
 int main int Argc, str Argv[] {
 	settings S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access"}
+		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
 		if S.Page == RULES {
 			S.find_open_apps
+		} else if S.Page == CAMERA {
+			S.read_cameras
 		}
 	}
 	S.run

@@ -7,7 +7,7 @@
 #   make install    into $(PREFIX)/bin, with a .desktop file
 #   make uninstall  takes them out again
 #
-# Needs Cabby 1.93.0 or newer.
+# Needs Cabby 1.98.0 or newer (the camera library).
 
 CABBY   ?= cabby
 PREFIX  ?= /usr/local
