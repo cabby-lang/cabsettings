@@ -97,12 +97,22 @@ config.cby) shows within a couple of seconds.
   choice or a box each), the same for every program, so they're learned
   once. Set at once, in the program's own file (`~/.config/PROGRAM/settings`),
   which it reads as it next starts; it changes them there too.
+- **Printers**: CUPS's printers: which is used first (when a program
+  doesn't say), a test page, a stopped one started again, and one taken
+  away; what's waiting to print, each stoppable; and printers found nearby
+  (on the network, or plugged in) to add, driverless (IPP Everywhere: most
+  printers since about 2015; an older one that needs a driver is added
+  from CUPS's own page, localhost:631). Done at once, and kept by CUPS.
+  Adding, starting or taking away a printer is the system's: a member of
+  the `lpadmin` group (Debian's first user is) does it straight away;
+  anyone else is asked their password, for sudo.
 
 The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.
 
 `cabsettings background` (or `looks`, `keys`, `rules`, `screens`,
-`starting`, `typing`, `locking`, `access`) opens at that page. cabbar's control centre's Settings button opens it.
+`starting`, `typing`, `locking`, `access`, `camera`, `sound`, `programs`,
+`printers`) opens at that page. cabbar's control centre's Settings button opens it.
 
 ## Building
 

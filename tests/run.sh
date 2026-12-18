@@ -167,6 +167,39 @@ assert [d["mute"] for d in st["sources"] if d["name"] == "alsa_input.mic"][0] is
 PY
 echo "ok   Sound: headphones chosen, louder, and the microphone muted, at once"
 
+# printers (a pretend CUPS): another used first, a test page, a job
+# stopped, and a printer found nearby added; then, CUPS saying it's the
+# system's, a stopped one started again with the password (sudo's)
+mkdir -p "$WORK/cups"
+for N in lpstat lpoptions lp cancel lpinfo lpadmin cupsenable sudo; do ln -sf "$HERE/fake_cups.py" "$WORK/cups/$N"; done
+export CUPS_STATE=$WORK/cups/state CABSETTINGS_TEST_PAGE=$WORK/cups/testprint
+echo "a test page" >"$CABSETTINGS_TEST_PAGE"
+rm -f "$CUPS_STATE"
+out=$(PATH=$WORK/cups:$PATH window printers "press 1 868 265; wait 50; press 1 976 203; wait 50; press 1 1080 361; wait 50; press 1 1053 461; pause 800; wait 100; $(shot printers) press 1 1080 523; wait 50;")
+python3 - "$CUPS_STATE" <<'PY' || fail "printers: $(cat "$CUPS_STATE" 2>/dev/null)"
+import json, sys
+st = json.load(open(sys.argv[1]))
+assert st["default"] == "Kitchen", st["default"]
+assert st["printed"] and st["printed"][0]["printer"] == "Office", st["printed"]
+assert [j["id"] for j in st["jobs"]] == ["Office-13"], st["jobs"]
+added = [p for p in st["printers"] if p["uri"].startswith("dnssd://Canon")]
+assert added and added[0]["name"] == "Canon_MF640C_Series" and added[0]["said"] == "Canon MF640C Series" and not added[0]["stopped"], st["printers"]
+assert "-m everywhere" in [s for s in st["said"] if s.startswith("lpadmin -p")][0]
+PY
+echo "$out" | grep -q "said: Canon MF640C Series added" || fail "said it was added: $out"
+echo "ok   Printers: another used first, a test page, a job stopped, and one found nearby added"
+rm -f "$CUPS_STATE"
+out=$(CUPS_FORBID=1 PATH=$WORK/cups:$PATH window printers "press 1 756 265; wait 50; text wrong; press-key Return; pause 400; wait 100; text secret; press-key Return; pause 400; wait 100;")
+python3 - "$CUPS_STATE" <<'PY' || fail "printers, with the password: $(cat "$CUPS_STATE" 2>/dev/null)"
+import json, sys
+st = json.load(open(sys.argv[1]))
+assert [p["stopped"] for p in st["printers"] if p["name"] == "Kitchen"] == [False], st["printers"]
+assert len([s for s in st["said"] if s.startswith("sudo")]) == 2, st["said"]
+PY
+echo "$out" | grep -q "said: HP LaserJet P1102 started again" || fail "said it was started: $out"
+echo "$out" | grep -q secret && fail "the password said: $out"
+echo "ok   Printers: CUPS saying no, a stopped one started again with the password (a wrong one first)"
+
 # programs' own settings (as tests/described says them), and the icon
 # theme every program's: the next theme, a switch, and a choice, each in
 # its own file at once

@@ -27,6 +27,7 @@ use local look
 use local cabpatch
 use local conf
 use local sound
+use local printers
 
 const int LOOKS = 0
 const int BACKGROUND = 1
@@ -40,7 +41,8 @@ const int ACCESS = 8
 const int CAMERA = 9
 const int SOUND = 10
 const int PROGRAMS = 11
-const int PAGES = 12
+const int PRINTERS = 12
+const int PAGES = 13
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -87,6 +89,13 @@ const int Z_ICONS = 41         // 0 the icon theme before, 1 the next
 const int Z_P_SWITCH = 42      // Index: a program's setting (Prog * 100 + its index)
 const int Z_P_SLIDE = 43
 const int Z_P_CHOICE = 44      // Index: (Prog * 100 + its index) * 2, and 0 before, 1 next
+const int Z_PR_FIRST = 45      // Index: the printer's: used when a program doesn't say
+const int Z_PR_TEST = 46       // Index: the printer's: a test page
+const int Z_PR_REMOVE = 47     // Index: the printer's: taken away
+const int Z_PR_START = 48      // Index: the printer's: a stopped one started again
+const int Z_JOB_STOP = 49      // Index: the job's: stopped
+const int Z_PR_FIND = 50
+const int Z_PR_ADD = 51        // Index: the printer found's
 const int F_PROG = 1000        // a program's setting typed into: F_PROG + Prog * 100 + its index
 
 // the text fields
@@ -374,6 +383,20 @@ object settings_window : gui.window {
 	int ProgMost                // and as far as it goes
 	double SndSliderX
 	double SndSliderW
+	// the Printers page: CUPS's printers, what's waiting, and printers found
+	list printer Printers
+	list print_waiting Jobs
+	list printer_found Found
+	str FoundSaid               // what looking for printers said (lpinfo's lines)
+	bool Finding                // looking (a few seconds, apart)
+	bool Looked                 // looked at least once
+	int PrScroll                // the page scrolled down (pixels)
+	int PrMost
+	process Finder
+	// a system command waiting for the password (sudo): a printer's
+	// (none: the password's for the login screen's picture)
+	str AdminCommand
+	str AdminDone               // said once it's done
 	int PaletteFor = -1         // the swatch whose colors are open
 	int LooksPart               // 0 the windows' (Cabpatch's), 1 the programs'
 	int LookFor = -1            // the programs' color whose colors are open
@@ -456,6 +479,8 @@ object settings_window : gui.window {
 		on_focus focused
 		every time.milliseconds(66), cam_tick
 		Sudo.on_end sudo_done
+		Finder.on_end found_done
+		every time.milliseconds(2000), printers_tick
 		fresh
 		find_pictures
 		after time.milliseconds(1), thumb_next
@@ -611,12 +636,12 @@ object settings_window : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera", "Sound", "Programs"}
+		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera", "Sound", "Programs", "Printers"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera", "volume", "launcher"}
+		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera", "volume", "launcher", "printer"}
 		return Out
 	}
 
@@ -663,6 +688,8 @@ object settings_window : gui.window {
 			draw_sound Mx, My, Mw
 		} else if Page == PROGRAMS {
 			draw_programs Mx, My, Mw, Mh
+		} else if Page == PRINTERS {
+			draw_printers Mx, My, Mw, Mh
 		} else {
 			draw_access Mx, My, Mw
 		}
@@ -980,6 +1007,220 @@ object settings_window : gui.window {
 		// (how far it can be scrolled)
 		ProgMost = (int)(Y + (double)ProgScroll - Bottom) + 20
 		ProgMost = ProgMost < 0 ? 0 : ProgMost
+	}
+
+	// ---- the Printers page: CUPS's printers, the one used when a program
+	// doesn't say, a test page, what's waiting to print, and printers found
+	// nearby to add: done at once (CUPS keeps them), not on Save
+
+	void read_printers {
+		Printers = printers.all
+		Jobs = printers.waiting
+		if Looked {
+			Found = printers.found_in FoundSaid, Printers
+		}
+	}
+
+	// (while the page shows: what's printing, and what's waiting, kept up)
+	void printers_tick {
+		if Page != PRINTERS || Search.length > 0 || PasswordOpen {
+			return
+		}
+		read_printers
+		C.redraw
+	}
+
+	void look_for_printers {
+		if Finding {
+			return
+		}
+		Finding = true
+		Note = "Looking for printers…"
+		NoteBad = false
+		Finder.start printers.find_command
+		C.redraw
+	}
+
+	void found_done {
+		str Said = ""
+		while !Finder.at_end {
+			Said += Finder.read_line + "\n"
+		}
+		FoundSaid = Said
+		Finding = false
+		Looked = true
+		read_printers
+		Note = Found.length == 0 ? "No printers found nearby" : "Found " + Found.length.text + (Found.length == 1 ? " printer" : " printers")
+		NoteBad = false
+		C.redraw
+	}
+
+	// a system command (adding a printer, taking one away): run as it
+	// is, or with your password if CUPS says it's the system's
+	void admin const str &Command, const str &Done {
+		str Said = printers.as_admin Command
+		if Said.length == 0 {
+			Note = Done.copy
+			NoteBad = false
+			read_printers
+		} else if Said == "password" {
+			AdminCommand = Command.copy
+			AdminDone = Done.copy
+			PasswordOpen = true
+			Field = F_PASSWORD
+			PasswordSaid = ""
+		} else {
+			Note = Said
+			NoteBad = true
+		}
+	}
+
+	void printer_first int I {
+		if I >= (int)Printers.length {
+			return
+		}
+		str Name = Printers[I].Name.copy
+		bool Worked = printers.make_default Name
+		Note = Worked ? Printers[I].Said + " is used first now" : "It couldn't be made the first (is CUPS running?)"
+		NoteBad = !Worked
+		read_printers
+	}
+
+	void printer_test int I {
+		if I >= (int)Printers.length {
+			return
+		}
+		if !files.exists(printers.test_page_file) {
+			Note = "There's no test page here (" + printers.test_page_file + ")"
+			NoteBad = true
+			return
+		}
+		str Said = printers.test_page Printers[I].Name
+		NoteBad = Said.length > 0
+		Note = Said.length == 0 ? "A test page sent to " + Printers[I].Said : Said
+		read_printers
+	}
+
+	void job_stop int I {
+		if I >= (int)Jobs.length {
+			return
+		}
+		str Said = printers.cancel Jobs[I].Id
+		NoteBad = Said.length > 0
+		Note = Said.length == 0 ? "Stopped: " + Jobs[I].Id : Said
+		read_printers
+	}
+
+	// a button on a row, right-aligned at Right; gives where the next one's right edge goes
+	double row_button double Right, double Y, double Bw, const str &Text, int Kind, int Index, const str &Fill, const str &Ink {
+		C.set_font "Sans 12"
+		look.button C, Right - Bw, Y + 14.0, Bw, Text, Fill, Ink
+		zone_at Right - Bw, Y + 14.0, Bw, 32.0, Kind, Index
+		C.part "button", Text, Right - Bw, Y + 14.0, Bw, 32.0
+		return Right - Bw - 8.0
+	}
+
+	void draw_printers double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Printers"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, look.fitted(C, "Done at once, and kept (CUPS keeps them): nothing to save.", W)
+		double Top = My + 84.0
+		double Bottom = My + Mh - SAVE_BAR - 14.0
+		C.clip Mx, Top, Mw, Bottom - Top
+		double Y = Top + 8.0 - (double)PrScroll
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "PRINTERS"
+		Y += 22.0
+		if Printers.length == 0 {
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			C.write X, Y + 20.0, "No printers yet: look for one below (or is CUPS not running?)"
+			Y += ROW
+		}
+		for i in Printers.length {
+			int I = (int)i
+			printer P = Printers[I].copy
+			row_line X, Y, W
+			str State = P.State == "printing" ? "printing" : P.State == "stopped" ? "stopped" : "ready"
+			C.set_font "Sans 13"
+			str Shown = look.fitted C, P.Said, W - 470.0
+			row_label X, Y, Shown, P.Name + " · " + State
+			double Bx = row_button Right, Y, 96.0, "Take away", Z_PR_REMOVE, I, BORDER, TEXT
+			Bx = row_button Bx, Y, 96.0, "Test page", Z_PR_TEST, I, BORDER, TEXT
+			if P.Default {
+				Bx = row_button Bx, Y, 104.0, "Used first", Z_PR_FIRST, I, ACCENT, ON_ACCENT
+			} else {
+				Bx = row_button Bx, Y, 104.0, "Use first", Z_PR_FIRST, I, BORDER, TEXT
+			}
+			if P.State == "stopped" {
+				row_button Bx, Y, 104.0, "Start again", Z_PR_START, I, NEEDS_YOU, ON_ACCENT
+			}
+			Y += ROW
+		}
+		Y += 14.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "WAITING TO PRINT"
+		Y += 22.0
+		if Jobs.length == 0 {
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			C.write X, Y + 20.0, "Nothing's waiting."
+			Y += ROW
+		}
+		for i in Jobs.length {
+			int I = (int)i
+			row_line X, Y, W
+			str Printer = Jobs[I].Printer.copy
+			for P in Printers {
+				if P.Name == Jobs[I].Printer {
+					Printer = P.Said.copy
+				}
+			}
+			str Size = Jobs[I].Size.is_int ? (Jobs[I].Size.to_int < 1024 ? Jobs[I].Size + " bytes" : (Jobs[I].Size.to_int / 1024).text + " KB") : Jobs[I].Size.copy
+			row_label X, Y, Jobs[I].Id + " on " + Printer, Jobs[I].Owner + " · " + Size
+			row_button Right, Y, 96.0, "Stop it", Z_JOB_STOP, I, BORDER, TEXT
+			Y += ROW
+		}
+		Y += 14.0
+		C.set_font "Sans Bold 11"
+		C.set_color SUBTEXT
+		C.write X, Y, "ADD A PRINTER"
+		Y += 22.0
+		row_line X, Y, W
+		row_label X, Y, "Printers nearby", "on the network, or plugged in"
+		row_button Right, Y, 150.0, Finding ? "Looking…" : "Look for printers", Z_PR_FIND, 0, Finding ? BORDER : ACCENT, Finding ? FAINT : ON_ACCENT
+		Y += ROW
+		if Looked && Found.length == 0 && !Finding {
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			C.write X, Y + 20.0, "None found that isn't added already. Is it on, and on the same network?"
+			Y += ROW
+		}
+		for i in Found.length {
+			int I = (int)i
+			row_line X, Y, W
+			C.set_font "Sans 13"
+			str Shown = look.fitted C, Found[I].Said, W - 140.0
+			C.set_font "Mono 9"
+			str Where = look.fitted C, Found[I].Uri, W - 140.0
+			row_label X, Y, Shown, Where
+			row_button Right, Y, 96.0, "Add it", Z_PR_ADD, I, ACCENT, ON_ACCENT
+			Y += ROW
+		}
+		C.unclip
+		PrMost = (int)(Y + (double)PrScroll - Bottom) + 20
+		PrMost = PrMost < 0 ? 0 : PrMost
 	}
 
 	// ---- the Sound page: the speakers (or headphones) that play, and the
@@ -3153,11 +3394,11 @@ object settings_window : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio", "Programs icons icon theme cabrider cabemu cabview settings"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio", "Programs icons icon theme cabrider cabemu cabview settings", "Printers printing print add a printer test page queue jobs cancel cups default"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND, PROGRAMS}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND, PROGRAMS, PRINTERS}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -3243,11 +3484,17 @@ object settings_window : gui.window {
 		look.icon C, "lock", X + 24.0, Y + 24.0, 22.0, NEEDS_YOU
 		C.set_font "Sans Bold 16"
 		C.set_color TEXT
-		C.write X + 58.0, Y + 26.0, "The login screen's picture"
+		bool Printer = AdminCommand.length > 0
+		C.write X + 58.0, Y + 26.0, Printer ? "Printers" : "The login screen's picture"
 		C.set_font "Sans 12"
 		C.set_color SUBTEXT
-		C.write X + 24.0, Y + 64.0, "It's everyone's who logs in here, so it needs your password."
-		C.write X + 24.0, Y + 82.0, "Copied to /etc/greetd/current_background.jpg."
+		if Printer {
+			C.write X + 24.0, Y + 64.0, "Printers are everyone's who uses this computer, so"
+			C.write X + 24.0, Y + 82.0, "adding or changing one needs your password."
+		} else {
+			C.write X + 24.0, Y + 64.0, "It's everyone's who logs in here, so it needs your password."
+			C.write X + 24.0, Y + 82.0, "Copied to /etc/greetd/current_background.jpg."
+		}
 		C.write X + 24.0, Y + 108.0, "Password for " + (shell.has("USER") ? shell.get("USER") : "you")
 		str Typed = Password.copy
 		text_field X + 24.0, Y + 126.0, Dw - 48.0, F_PASSWORD, Typed, "", "Password"
@@ -3259,9 +3506,10 @@ object settings_window : gui.window {
 		zone_at X + Dw - 230.0, Y + Dh - 52.0, 100.0, 32.0, Z_PW_CANCEL, 0
 		C.part "button", "Not now", X + Dw - 230.0, Y + Dh - 52.0, 100.0, 32.0
 		bool Ready = Password.length > 0 && !Asking
-		look.button C, X + Dw - 120.0, Y + Dh - 52.0, 96.0, "Change it", Ready ? ACCENT : BORDER, Ready ? ON_ACCENT : FAINT
+		str Go = Printer ? "Do it" : "Change it"
+		look.button C, X + Dw - 120.0, Y + Dh - 52.0, 96.0, Go, Ready ? ACCENT : BORDER, Ready ? ON_ACCENT : FAINT
 		zone_at X + Dw - 120.0, Y + Dh - 52.0, 96.0, 32.0, Z_PW_OK, 0
-		C.part "button", "Change it", X + Dw - 120.0, Y + Dh - 52.0, 96.0, 32.0
+		C.part "button", Go, X + Dw - 120.0, Y + Dh - 52.0, 96.0, 32.0
 	}
 
 	// ---- what's done
@@ -3371,6 +3619,20 @@ object settings_window : gui.window {
 			snd_set_level I
 		} else if Kind == Z_SND_MUTE {
 			snd_mute I
+		} else if Kind == Z_PR_FIRST {
+			printer_first I
+		} else if Kind == Z_PR_TEST {
+			printer_test I
+		} else if Kind == Z_PR_REMOVE && I < (int)Printers.length {
+			admin printers.remove_command(Printers[I].Name), Printers[I].Said + " taken away"
+		} else if Kind == Z_PR_START && I < (int)Printers.length {
+			admin printers.start_command(Printers[I].Name), Printers[I].Said + " started again"
+		} else if Kind == Z_JOB_STOP {
+			job_stop I
+		} else if Kind == Z_PR_FIND {
+			look_for_printers
+		} else if Kind == Z_PR_ADD && I < (int)Found.length {
+			admin printers.add_command(Found[I]), Found[I].Said + " added"
 		} else if Kind == Z_CAM_PICK {
 			cam_pick I == 0 ? -1 : 1
 		} else if Kind == Z_CAM_SLIDE {
@@ -3455,8 +3717,9 @@ object settings_window : gui.window {
 			PasswordSaid = ""
 			Field = F_NONE
 			LoginPicture = ""
-			Note = "The login screen's picture is as it was"
+			Note = AdminCommand.length > 0 ? "Not done: it needed your password" : "The login screen's picture is as it was"
 			NoteBad = false
+			AdminCommand = ""
 		}
 		C.redraw
 	}
@@ -3523,6 +3786,9 @@ object settings_window : gui.window {
 			read_sound
 		} else if Page == PROGRAMS {
 			read_programs
+		} else if Page == PRINTERS {
+			PrScroll = 0
+			read_printers
 		} else if Page == RULES {
 			find_open_apps
 		} else if Page == SCREENS && DraggingScreen < 0 {
@@ -3627,6 +3893,10 @@ object settings_window : gui.window {
 		if (double)C.mouse_x < SIDE {
 			// (the pages, with the wheel over their card)
 			go_to Steps > 0.0 ? (Page > 0 ? Page - 1 : 0) : (Page < PAGES - 1 ? Page + 1 : Page)
+		} else if Page == PRINTERS && Search.length == 0 {
+			PrScroll = Steps > 0.0 ? PrScroll - 60 : PrScroll + 60
+			PrScroll = PrScroll > PrMost ? PrMost : PrScroll
+			PrScroll = PrScroll < 0 ? 0 : PrScroll
 		} else if Page == PROGRAMS && Search.length == 0 {
 			ProgScroll = Steps > 0.0 ? ProgScroll - 60 : ProgScroll + 60
 			ProgScroll = ProgScroll > ProgMost ? ProgMost : ProgScroll
@@ -3956,6 +4226,10 @@ object settings_window : gui.window {
 		// (sudo reads the password from its input: never in a command, a
 		// log, or anything printed)
 		str Command = "sudo -S -k -p '' cp -- '" + LoginPicture.replace("'", "'\\''") + "' /etc/greetd/current_background.jpg 2>&1"
+		if AdminCommand.length > 0 {
+			// (a printer's: CUPS's command, as root)
+			Command = "LC_ALL=C sudo -S -k -p '' " + AdminCommand + " 2>&1"
+		}
 		Sudo.start Command
 		Sudo.write Password + "\n"
 		Sudo.end_input
@@ -3973,7 +4247,15 @@ object settings_window : gui.window {
 				Said = L.copy
 			}
 		}
-		if Status == 0 {
+		if Status == 0 && AdminCommand.length > 0 {
+			PasswordOpen = false
+			Field = F_NONE
+			PasswordSaid = ""
+			Note = AdminDone.copy
+			NoteBad = false
+			AdminCommand = ""
+			read_printers
+		} else if Status == 0 {
 			PasswordOpen = false
 			Field = F_NONE
 			LoginPicture = ""
@@ -3985,6 +4267,14 @@ object settings_window : gui.window {
 			PasswordSaid = "Your account can't change it (it isn't allowed sudo)."
 		} else if Said.contains("sudo: not found") || Said.contains("sudo: command not found") {
 			PasswordSaid = "sudo isn't installed here, so it can't be changed from here."
+		} else if AdminCommand.length > 0 && !Said.lower.contains("password") && !Said.lower.contains("sorry") && Said.length > 0 {
+			// (the password worked; CUPS said no: why, and the dialog closed)
+			PasswordOpen = false
+			Field = F_NONE
+			PasswordSaid = ""
+			Note = printers.problem Said
+			NoteBad = true
+			AdminCommand = ""
 		} else if Said.contains "No such file" {
 			PasswordSaid = "There's no /etc/greetd here: is greetd installed?"
 		} else {
@@ -3997,7 +4287,7 @@ object settings_window : gui.window {
 int main int Argc, str Argv[] {
 	settings_window S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera", "sound", "programs"}
+		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera", "sound", "programs", "printers"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
 		if S.Page == RULES {
@@ -4008,6 +4298,8 @@ int main int Argc, str Argv[] {
 			S.read_sound
 		} else if S.Page == PROGRAMS {
 			S.read_programs
+		} else if S.Page == PRINTERS {
+			S.read_printers
 		}
 	}
 	S.run
