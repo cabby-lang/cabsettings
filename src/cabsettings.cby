@@ -29,20 +29,24 @@ use local conf
 use local sound
 use local printers
 
+// the pages, in three groups: Cabpatch's own (how it looks and works),
+// the computer's (its screens, keyboard, sound and the rest), and the rest
 const int LOOKS = 0
 const int BACKGROUND = 1
-const int KEYS = 2
-const int RULES = 3
-const int SCREENS = 4
-const int STARTING = 5
-const int TYPING = 6
-const int LOCKING = 7
-const int ACCESS = 8
+const int RULES = 2
+const int KEYS = 3
+const int STARTING = 4
+const int LOCKING = 5
+const int SCREENS = 6
+const int TYPING = 7
+const int SOUND = 8
 const int CAMERA = 9
-const int SOUND = 10
+const int PRINTERS = 10
 const int PROGRAMS = 11
-const int PRINTERS = 12
+const int ACCESS = 12
 const int PAGES = 13
+const int GROUP_TWO = 6           // (the first page of the second group, and of the third)
+const int GROUP_THREE = 11
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -655,12 +659,12 @@ object settings_window : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Keys", "Window rules", "Screens", "Starting up", "Typing and mouse", "Locking", "Accessibility", "Camera", "Sound", "Programs", "Printers"}
+		list str Out = {"Looks", "Background", "Window rules", "Keys", "Starting up", "Locking", "Screens", "Typing and mouse", "Sound", "Camera", "Printers", "Programs", "Accessibility"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "keyboard", "rules", "screen", "play", "mouse", "lock", "person", "camera", "volume", "launcher", "printer"}
+		list str Out = {"looks", "image", "rules", "keyboard", "play", "lock", "screen", "mouse", "volume", "camera", "printer", "launcher", "person"}
 		return Out
 	}
 
@@ -775,21 +779,26 @@ object settings_window : gui.window {
 		list str Names = page_names
 		list str Icons = page_icons
 		for i in PAGES {
-			double Ry = Y + 10.0 + 46.0 * (double)i
+			// (a little room between the groups, a faint line in it)
+			double Ry = Y + 10.0 + 44.0 * (double)i + (i >= GROUP_TWO ? 12.0 : 0.0) + (i >= GROUP_THREE ? 12.0 : 0.0)
+			if i == GROUP_TWO || i == GROUP_THREE {
+				C.set_color BORDER
+				C.fill_rectangle 18, (int)(Ry - 7.0), (int)(Sw - 36.0), 1
+			}
 			bool On = (int)i == Page && Search.length == 0
 			if On {
 				C.set_color ACCENT
-				C.fill_round_rectangle 10.0, Ry, Sw - 20.0, 44.0, look.control_radius
+				C.fill_round_rectangle 10.0, Ry, Sw - 20.0, 42.0, look.control_radius
 			}
 			str Ink = On ? ON_ACCENT.copy : TEXT.copy
-			look.icon C, Icons[i], Ix, Ry + 12.0, 20.0, Ink
+			look.icon C, Icons[i], Ix, Ry + 11.0, 20.0, Ink
 			if !Narrow {
 				C.set_font On ? "Sans Bold 13" : "Sans 13"
 				C.set_color Ink
-				C.write 54.0, Ry + 13.0, Names[i]
+				C.write 54.0, Ry + 12.0, Names[i]
 			}
-			zone_at 10.0, Ry, Sw - 20.0, 44.0, Z_PAGE, (int)i
-			int Part = C.part "tab", Names[i], 10.0, Ry, Sw - 20.0, 44.0
+			zone_at 10.0, Ry, Sw - 20.0, 42.0, Z_PAGE, (int)i
+			int Part = C.part "tab", Names[i], 10.0, Ry, Sw - 20.0, 42.0
 			C.part_selected Part, On
 		}
 		if Narrow {
@@ -4418,7 +4427,7 @@ object settings_window : gui.window {
 int main int Argc, str Argv[] {
 	settings_window S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "keys", "rules", "screens", "starting", "typing", "locking", "access", "camera", "sound", "programs", "printers"}
+		list str Names = {"looks", "background", "rules", "keys", "starting", "locking", "screens", "typing", "sound", "camera", "printers", "programs", "access"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
 		if S.Page == RULES {
