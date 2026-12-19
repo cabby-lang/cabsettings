@@ -28,6 +28,10 @@ config.cby) shows within a couple of seconds.
 
 ## The pages
 
+The pages, in three groups: Cabpatch's own (how it looks and works), the
+computer's (its screens, keyboard and mouse, sound, camera and printers),
+and the rest.
+
 - **Looks**, in two parts:
   - *Windows*: Cabby style or minimal, the corners, the gap between windows,
     the highlight round the focused one, how see-through windows are, the
@@ -50,16 +54,23 @@ config.cby) shows within a couple of seconds.
   Cabgreet's, `/etc/greetd/current_background.jpg`, everyone's, so saving
   it asks for your password, and copies it there with sudo. The password's
   handed to sudo and forgotten: never written, said or kept.
+- **Window rules**: each program's rule (`cabpatch.rule "firefox",
+  "workspace 3"`), its options as buttons: floats, no highlight, no title,
+  the workspace it opens on, and whether you're taken there. A rule for
+  another program: its app id typed, or one of those open now.
 - **Keys**: each key bound one to a line, with what it does. Click one,
   press the new keys (Cabpatch is asked to give them to Cabsettings, so a
   key that's already bound, Alt+d, comes here too); keys that are another's
   already offer to swap the two. Alt or Super, held with the others. A key
   of your own: its keys, and the command (`spawn firefox`). Keys bound in a
   loop (the arrows, 1 to 0) are changed in `config.cby` itself.
-- **Window rules**: each program's rule (`cabpatch.rule "firefox",
-  "workspace 3"`), its options as buttons: floats, no highlight, no title,
-  the workspace it opens on, and whether you're taken there. A rule for
-  another program: its app id typed, or one of those open now.
+- **Starting up**: what Cabpatch starts as you log in (`spawn_once` and
+  `spawn` lines): each can be turned off (its line commented out, kept to
+  turn on again, and the program stopped as it's saved), taken away, or
+  another added.
+- **Locking**: when the screen locks, the screens go off and the computer
+  sleeps, left alone (`cabpatch.idle 300, "lock"`), and whether it locks
+  before it sleeps.
 - **Screens**: the screens as Cabpatch has them, on a map: drag one to
   where it is beside the others (it's put against the nearest side), and
   click one for its size, refresh and scale (`cabpatch.output`,
@@ -70,35 +81,21 @@ config.cby) shows within a couple of seconds.
   or fingers go on (found by itself, a screen, or every screen:
   `cabpatch.pen_screen`, `cabpatch.touch_screen`). A turned screen's pen
   turns with it.
-- **Starting up**: what Cabpatch starts as you log in (`spawn_once` and
-  `spawn` lines): each can be turned off (its line commented out, kept to
-  turn on again, and the program stopped as it's saved), taken away, or
-  another added.
 - **Typing and mouse**: whether the keys go to the window the mouse is
   over, the keyboard's layouts, variants and options (XKB's names:
   `us,gr`, `,polytonic`, `grp:ctrl_space_toggle`), how fast the pointer
   moves, natural scrolling, tap to click, left-handed, and the cursor's
   size and theme (`cabpatch.mouse_speed`, `cabpatch.cursor "Adwaita", 32`).
-- **Locking**: when the screen locks, the screens go off and the computer
-  sleeps, left alone (`cabpatch.idle 300, "lock"`), and whether it locks
-  before it sleeps.
-- **Accessibility**: the screen reader (Orca), and programs readable by it.
+- **Sound**: the speakers or headphones that play and the microphone that
+  listens (‹ › between them), how loud each is, and muted or not. Set at
+  once, by `pactl` (PipeWire's, or PulseAudio's), which keeps them:
+  nothing to save.
 - **Camera**: the camera Cabby programs use (`use camera`'s
   `camera.chosen`), what it sees, live, and its own settings
   (brightness, contrast, exposure, focus and the rest it has), changed as
   you watch. Saved in `~/.config/cabby/camera` by the camera's name, and
   set again by Cabpatch as you log in (a camera forgets them when it's
   unplugged). "As it starts" puts them all back.
-- **Sound**: the speakers or headphones that play and the microphone that
-  listens (‹ › between them), how loud each is, and muted or not. Set at
-  once, by `pactl` (PipeWire's, or PulseAudio's), which keeps them:
-  nothing to save.
-- **Programs**: every program's icon theme (cabbar's, CabRider's, the
-  launcher's: Cabby's own `settings.icon_theme`), and each program's own
-  settings, as it describes them (`use settings`: a switch, a slider, a
-  choice or a box each), the same for every program, so they're learned
-  once. Set at once, in the program's own file (`~/.config/PROGRAM/settings`),
-  which it reads as it next starts; it changes them there too.
 - **Printers**: CUPS's printers: which is used first (when a program
   doesn't say), a test page, a stopped one started again, and one taken
   away; what's waiting to print, each stoppable; and printers found nearby
@@ -108,13 +105,20 @@ config.cby) shows within a couple of seconds.
   Adding, starting or taking away a printer is the system's: a member of
   the `lpadmin` group (Debian's first user is) does it straight away;
   anyone else is asked their password, for sudo.
+- **Programs**: every program's icon theme (cabbar's, CabRider's, the
+  launcher's: Cabby's own `settings.icon_theme`), and each program's own
+  settings, as it describes them (`use settings`: a switch, a slider, a
+  choice or a box each), the same for every program, so they're learned
+  once. Set at once, in the program's own file (`~/.config/PROGRAM/settings`),
+  which it reads as it next starts; it changes them there too.
+- **Accessibility**: the screen reader (Orca), and programs readable by it.
 
 The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.
 
-`cabsettings background` (or `looks`, `keys`, `rules`, `screens`,
-`starting`, `typing`, `locking`, `access`, `camera`, `sound`, `programs`,
-`printers`) opens at that page. cabbar's control centre's Settings button opens it.
+`cabsettings background` (or `looks`, `rules`, `keys`, `starting`,
+`locking`, `screens`, `typing`, `sound`, `camera`, `printers`, `programs`,
+`access`) opens at that page. cabbar's control centre's Settings button opens it.
 
 ## Building
 
