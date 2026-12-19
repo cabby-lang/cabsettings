@@ -111,7 +111,9 @@ const int F_APP = 8
 const int F_START = 9
 
 const double TOP = 52.0          // the top card's height
-const double SIDE = 230.0        // the pages' card's width
+const double SIDE = 230.0        // the pages' card's width (narrow: NARROW_SIDE, the icons alone)
+const double NARROW_SIDE = 64.0
+const int NARROW = 1060          // a window narrower than this: the pages' card narrow, Looks without its preview
 const double ROW = 62.0          // a setting's row
 const double SAVE_BAR = 64.0
 
@@ -352,6 +354,7 @@ object settings_window : gui.window {
 	// Looks
 	str StyleTo                 // a style to change to ("": none)
 	int Dragging = -1           // a slider held: its row
+	double LabelRoom = 600.0    // how wide a row's words may be (set as each page's drawn)
 	// the Camera page: the cameras, the one shown, its settings as read
 	// (and as they were, for Undo), and its pictures, live
 	list camera.device Cams
@@ -468,6 +471,13 @@ object settings_window : gui.window {
 	void build {
 		set_title "Settings"
 		set_size 1180, 760
+		// (its tests: another size, as half a screen's: CABSETTINGS_SIZE=900x1000)
+		if shell.has "CABSETTINGS_SIZE" {
+			list str Wh = shell.get("CABSETTINGS_SIZE").split "x"
+			if Wh.length == 2 && Wh[0].is_int && Wh[1].is_int {
+				set_size Wh[0].to_int, Wh[1].to_int
+			}
+		}
 		set_background "transparent"
 		// (the look's cards apart: the desktop round them; one window: edge to edge)
 		if !look.cards {
@@ -662,11 +672,14 @@ object settings_window : gui.window {
 		str Edge = has_focus ? ACCENT.copy : BORDER.copy
 		draw_top W, Edge
 		draw_pages H, Edge
-		double Mx = SIDE + look.gap
+		double Mx = side + look.gap
 		double My = TOP + look.gap
 		double Mw = W - Mx
 		double Mh = H - My
 		look.card_edged C, Mx, My, Mw, Mh, Edge
+		// (a row's controls take up to about 300 at its right)
+		LabelRoom = Mw - 56.0 - 310.0
+		LabelRoom = LabelRoom < 120.0 ? 120.0 : LabelRoom
 		if !HasConfig {
 			C.set_font "Sans 14"
 			C.set_color SUBTEXT
@@ -743,10 +756,22 @@ object settings_window : gui.window {
 		C.part_detail Part, Search.length > 0 ? Search : "nothing typed"
 	}
 
+	// the pages' card's width: the names and icons, or (narrow) the icons alone
+	double side {
+		return narrow ? NARROW_SIDE : SIDE
+	}
+
+	bool narrow {
+		return C.width > 0 && C.width < NARROW
+	}
+
 	void draw_pages double H, const str &Edge {
 		double Y = TOP + look.gap
 		double Ph = H - Y
-		look.card_edged C, 0.0, Y, SIDE, Ph, Edge
+		double Sw = side
+		bool Narrow = narrow
+		double Ix = Narrow ? Sw / 2.0 - 10.0 : 22.0
+		look.card_edged C, 0.0, Y, Sw, Ph, Edge
 		list str Names = page_names
 		list str Icons = page_icons
 		for i in PAGES {
@@ -754,16 +779,21 @@ object settings_window : gui.window {
 			bool On = (int)i == Page && Search.length == 0
 			if On {
 				C.set_color ACCENT
-				C.fill_round_rectangle 10.0, Ry, SIDE - 20.0, 44.0, look.control_radius
+				C.fill_round_rectangle 10.0, Ry, Sw - 20.0, 44.0, look.control_radius
 			}
 			str Ink = On ? ON_ACCENT.copy : TEXT.copy
-			look.icon C, Icons[i], 22.0, Ry + 12.0, 20.0, Ink
-			C.set_font On ? "Sans Bold 13" : "Sans 13"
-			C.set_color Ink
-			C.write 54.0, Ry + 13.0, Names[i]
-			zone_at 10.0, Ry, SIDE - 20.0, 44.0, Z_PAGE, (int)i
-			int Part = C.part "tab", Names[i], 10.0, Ry, SIDE - 20.0, 44.0
+			look.icon C, Icons[i], Ix, Ry + 12.0, 20.0, Ink
+			if !Narrow {
+				C.set_font On ? "Sans Bold 13" : "Sans 13"
+				C.set_color Ink
+				C.write 54.0, Ry + 13.0, Names[i]
+			}
+			zone_at 10.0, Ry, Sw - 20.0, 44.0, Z_PAGE, (int)i
+			int Part = C.part "tab", Names[i], 10.0, Ry, Sw - 20.0, 44.0
 			C.part_selected Part, On
+		}
+		if Narrow {
+			return
 		}
 		C.set_font "Sans 11"
 		C.set_color SUBTEXT
@@ -771,18 +801,20 @@ object settings_window : gui.window {
 		C.set_font "Mono 10"
 		C.set_color TEXT
 		str Where = conf.path.replace directories.home, "~"
-		str Fits = look.fitted C, Where, SIDE - 34.0
+		str Fits = look.fitted C, Where, Sw - 34.0
 		C.write 22.0, Y + Ph - 32.0, Fits
 	}
 
 	// a setting's name, and its line in config.cby under it, faint
+	// (fitted to the room the row's controls leave it: LabelRoom, as the
+	// page sets it; a narrow window's words cut short, not under them)
 	void row_label double X, double Y, const str &Name, const str &Line {
 		C.set_font "Sans 13"
 		C.set_color TEXT
-		C.write X, Y + 14.0, Name
+		C.write X, Y + 14.0, look.fitted(C, Name, LabelRoom)
 		C.set_font "Mono 9"
 		C.set_color FAINT
-		C.write X, Y + 34.0, Line
+		C.write X, Y + 34.0, look.fitted(C, Line, LabelRoom)
 	}
 
 	void row_line double X, double Y, double W {
@@ -1643,8 +1675,10 @@ object settings_window : gui.window {
 
 	void draw_looks double Mx, double My, double Mw, double Mh {
 		double X = Mx + 28.0
-		double Right = Mx + Mw - 28.0 - 300.0 - 28.0
+		// (narrow: no preview beside it, the tiling under the rest)
+		double Right = narrow ? Mx + Mw - 28.0 : Mx + Mw - 28.0 - 300.0 - 28.0
 		double W = Right - X
+		LabelRoom = W - 310.0 < 120.0 ? 120.0 : W - 310.0
 		C.set_font "Sans Bold 20"
 		C.set_color TEXT
 		C.write X, My + 24.0, "Looks"
@@ -1727,6 +1761,10 @@ object settings_window : gui.window {
 				zone_at Px, Y + 2.0, 24.0, 24.0, Z_PALETTE, (int)i
 				C.part "button", Offered[i], Px, Y + 2.0, 24.0, 24.0
 			}
+		}
+		if narrow {
+			draw_tiling X, Y + (PaletteFor >= 0 ? 44.0 : 18.0), W
+			return
 		}
 		draw_preview Right + 28.0, My + 24.0
 		draw_tiling Right + 28.0, My + 320.0, 300.0
@@ -2029,6 +2067,7 @@ object settings_window : gui.window {
 	void draw_background double Mx, double My, double Mw, double Mh {
 		double X = Mx + 28.0
 		double Right = Mx + Mw - 28.0 - 300.0 - 28.0
+		LabelRoom = Right - X - 310.0 < 120.0 ? 120.0 : Right - X - 310.0
 		C.set_font "Sans Bold 20"
 		C.set_color TEXT
 		C.write X, My + 24.0, "Background"
@@ -2036,7 +2075,7 @@ object settings_window : gui.window {
 		C.set_color SUBTEXT
 		C.write X, My + 54.0, "Pick a picture, then where it goes."
 		if Pictures.length == 0 {
-			C.write X, My + 96.0, "No pictures found in /usr/share/backgrounds, ~/.config/backgrounds or ~/Pictures."
+			C.write X, My + 96.0, look.fitted(C, "No pictures found in /usr/share/backgrounds, ~/.config/backgrounds or ~/Pictures.", Right - X)
 		}
 		double Cols = 4.0
 		double Tw = ((Right - X) - 14.0 * (Cols - 1.0)) / Cols
@@ -2144,6 +2183,8 @@ object settings_window : gui.window {
 	void draw_keys double Mx, double My, double Mw, double Mh {
 		double X = Mx + 28.0
 		double Right = Mx + Mw - 28.0 - 300.0 - 28.0
+		// (a key's caps take up to about 170 at its right)
+		LabelRoom = Right - X - 180.0 < 120.0 ? 120.0 : Right - X - 180.0
 		double W = Right - X
 		C.set_font "Sans Bold 20"
 		C.set_color TEXT
@@ -3970,7 +4011,7 @@ object settings_window : gui.window {
 		if Steps == 0.0 {
 			return
 		}
-		if (double)C.mouse_x < SIDE {
+		if (double)C.mouse_x < side {
 			// (the pages, with the wheel over their card)
 			go_to Steps > 0.0 ? (Page > 0 ? Page - 1 : 0) : (Page < PAGES - 1 ? Page + 1 : Page)
 		} else if Page == PRINTERS && Search.length == 0 {
