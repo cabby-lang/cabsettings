@@ -52,6 +52,11 @@ window looks "press 1 1088 430; wait 50; press 1 1109 493; wait 50; $(shot looks
 grep -q '^	cabpatch.layout "master"$' "$CONFIG" || fail "the tiling, master and stack: $(grep layout "$CONFIG")"
 grep -q '^	cabpatch.smart_gaps false$' "$CONFIG" || fail "gaps round one alone: $(grep smart_gaps "$CONFIG")"
 echo "ok   Looks: the tiling (master and stack), and gaps round a window alone, saved"
+# half a screen: the pages as icons, the tiling under the rest (no preview)
+fresh
+CABSETTINGS_SIZE=930x1000 window looks "$(shot looks-narrow) press 1 839 710; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.layout "master"$' "$CONFIG" || fail "half a screen: the tiling, under the rest: $(grep layout "$CONFIG")"
+echo "ok   half a screen: the pages as icons, and Looks' tiling under the rest"
 
 fresh
 window background "wait 200; $(shot background) press 1 465 181; wait 50; $(shot background-chosen) press-key Ctrl+S; wait 50;" >/dev/null
