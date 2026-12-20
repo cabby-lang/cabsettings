@@ -173,6 +173,43 @@ str look_preset const str &Style, const str &Name {
 	return ""
 }
 
+// the colour schemes Cabpatch has, for cabpatch.scheme (cabby-lang/cabpatch,
+// src/look.cby's look.scheme_colors and look.scheme_frame: keep them in step)
+str scheme_colors const str &Name {
+	if Name == "daylight" {
+		return "background #ececef\ncard #ffffff\nfield #f5f5f7\nborder #d1d1d6\nbutton #ebebf0\ntrack #d1d1d6\ntext #1d1d1f\nsubtext #6e6e73\nfaint #aeaeb2\naccent #007aff\non_accent #ffffff\ngood #248a3d\nneeds_you #c55300\ndanger #d70015\nwarm #a27100"
+	} else if Name == "graphite" {
+		return "background #1e1e1e\ncard #2c2c2e\nfield #3a3a3c\nborder #48484a\nbutton #3a3a3c\ntrack #48484a\ntext #f5f5f7\nsubtext #98989d\nfaint #636366\naccent #0a84ff\non_accent #ffffff\ngood #30d158\nneeds_you #ff9f0a\ndanger #ff453a\nwarm #ffd60a"
+	} else if Name == "slate" {
+		return "background #222226\ncard #2e2e32\nfield #38383d\nborder #45454a\nbutton #3a3a3f\ntrack #4a4a50\ntext #ffffff\nsubtext #a8a8ad\nfaint #6b6b71\naccent #3584e4\non_accent #ffffff\ngood #8ff0a4\nneeds_you #ffa348\ndanger #ed333b\nwarm #f6d32d"
+	} else if Name == "i3" {
+		return "background #222222\ncard #222222\nfield #1a1a1a\nborder #3a3a3a\nbutton #333333\ntrack #444444\ntext #dddddd\nsubtext #999999\nfaint #666666\naccent #4c7899\non_accent #ffffff\ngood #5faf5f\nneeds_you #d7875f\ndanger #d75f5f\nwarm #d7af5f"
+	} else if Name == "mocha" {
+		return "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af"
+	}
+	return ""
+}
+
+// a scheme's colours for Cabpatch's own: the desktop, a border, the
+// focused window's, a header's ("" for a name that isn't one)
+str scheme_frame const str &Name, int Part {
+	list str Out
+	if Name == "daylight" {
+		Out = {"#c9d2dc", "#d1d1d6", "#007aff", "#ffffff"}
+	} else if Name == "graphite" {
+		Out = {"#121214", "#48484a", "#0a84ff", "#2c2c2e"}
+	} else if Name == "slate" {
+		Out = {"#18181b", "#45454a", "#3584e4", "#2e2e32"}
+	} else if Name == "i3" {
+		Out = {"#333333", "#333333", "#4c7899", "#222222"}
+	} else if Name == "mocha" {
+		Out = {"#11111b", "#313244", "#89b4fa", "#1e1e2e"}
+	} else {
+		return ""
+	}
+	return Out[Part].copy
+}
+
 // a color as "#rrggbb" (or with its opacity, "#rrggbbaa")
 bool is_color const str &Text {
 	if Text.length != 7 && Text.length != 9 || Text[0] != '#' {
@@ -392,6 +429,8 @@ object settings_window : gui.window {
 	list str PendValue
 	str PendIcons               // the icon theme changed to ("": not changed)
 	int ProgScroll              // the page scrolled down (pixels)
+	int LooksScroll             // Looks' windows rows scrolled down (pixels)
+	int LooksMost
 	int ProgMost                // and as far as it goes
 	double SndSliderX
 	double SndSliderW
@@ -412,6 +451,7 @@ object settings_window : gui.window {
 	int PaletteFor = -1         // the swatch whose colors are open
 	int LooksPart               // 0 the windows' (Cabpatch's), 1 the programs'
 	int LookFor = -1            // the programs' color whose colors are open
+	bool DarkNow = true         // the dark style shown (Cabpatch's dark?)
 	str Hex                     // its color, typed
 	// Background
 	list str Pictures
@@ -528,6 +568,7 @@ object settings_window : gui.window {
 		Stopping.clear
 		WorkspaceFor = -1
 		LookFor = -1
+		read_dark
 		read_screens
 		mark_wallpapers
 	}
@@ -568,9 +609,43 @@ object settings_window : gui.window {
 		return S.length > 0 ? S : "minimal"
 	}
 
+	// a colour of Cabpatch's own: config.cby's cabpatch.color, else the
+	// scheme's shown, else Default
 	str color_or const str &Part, const str &Default {
 		str Col = F.color Part
-		return Col.length > 0 ? Col : Default.copy
+		if Col.length > 0 {
+			return Col
+		}
+		list str Parts = {"background", "border", "focused", "header"}
+		str Scheme = scheme_frame scheme_shown, Parts.find(Part) < 0 ? 0 : (int)Parts.find(Part)
+		return Scheme.length > 0 && Parts.contains(Part) ? Scheme : Default.copy
+	}
+
+	// ---- the colours: config.cby's schemes, a light one and a dark one
+	// (cabpatch.scheme "daylight", "mocha"), and the dark style choosing
+
+	list str schemes {
+		list str Out
+		for A in conf.args F.value("scheme") {
+			Out.add conf.unquoted(A.trim)
+		}
+		return Out
+	}
+
+	// the scheme shown now ("" with none)
+	str scheme_shown {
+		list str S = schemes
+		if S.length == 0 {
+			return ""
+		}
+		return DarkNow && S.length > 1 ? S[1].copy : S[0].copy
+	}
+
+	// whether Cabpatch shows the dark style (as it says)
+	void read_dark {
+		// (no answer, Cabpatch not running: dark, as it starts)
+		str Said = cabpatch.run("dark?").trim
+		DarkNow = Said.length == 0 || Said.starts_with("on")
 	}
 
 	// ---- the pictures for the background
@@ -1702,7 +1777,11 @@ object settings_window : gui.window {
 			draw_programs_look X, My, Right, Mh
 			return
 		}
-		double Y = My + 86.0
+		// (its rows scroll, under the words above and over the save bar)
+		double Top = My + 80.0
+		double Bottom = My + Mh - SAVE_BAR - 14.0
+		C.clip Mx, Top, narrow ? Mw : Right - Mx + 8.0, Bottom - Top
+		double Y = My + 86.0 - (double)LooksScroll
 		// style
 		row_line X, Y, W
 		row_label X, Y, "Style", "cabpatch.style \"" + style + "\""
@@ -1741,6 +1820,20 @@ object settings_window : gui.window {
 		list str Fades = {"Solid", "Faded", "Faint"}
 		segments Right, Y, 15, Fades, Fade >= 0.95 ? 0 : Fade >= 0.45 ? 1 : 2
 		Y += ROW
+		// the colours: light or dark (Cabpatch's, at once), and the dark scheme
+		row_line X, Y, W
+		row_label X, Y, "Light or dark", "cabpatch msg dark " + (DarkNow ? "on" : "off") + " · the control centre's Dark style"
+		list str Modes = {"Light", "Dark"}
+		segments Right, Y, 17, Modes, DarkNow ? 1 : 0
+		Y += ROW
+		list str Sch = schemes
+		str DarkOne = Sch.length > 1 ? Sch[1] : Sch.length == 1 ? Sch[0] : ""
+		list str DarkNames = {"mocha", "graphite", "slate", "i3"}
+		list str Darks = {"Cabby", "Graphite", "Slate", "i3"}
+		row_line X, Y, W
+		row_label X, Y, "Dark colours", Sch.length > 0 ? "cabpatch.scheme " + F.value("scheme").trim : "the colours lines below: no scheme yet"
+		segments Right, Y, 18, Darks, (int)DarkNames.find(DarkOne)
+		Y += ROW
 		row_line X, Y, W
 		row_label X, Y, "Colours", "cabpatch.color \"focused\", \"" + color_or("focused", "#89b4fa") + "\" …"
 		list str Colored = {"background", "border", "focused", "header"}
@@ -1772,7 +1865,17 @@ object settings_window : gui.window {
 			}
 		}
 		if narrow {
-			draw_tiling X, Y + (PaletteFor >= 0 ? 44.0 : 18.0), W
+			Y += PaletteFor >= 0 ? 44.0 : 18.0
+			draw_tiling X, Y, W
+			Y += 22.0 + ROW * 2.0 + 50.0
+		} else {
+			Y += PaletteFor >= 0 ? 44.0 : 0.0
+		}
+		C.unclip
+		// (how far it can be scrolled)
+		LooksMost = (int)(Y + (double)LooksScroll - Bottom) + 20
+		LooksMost = LooksMost < 0 ? 0 : LooksMost
+		if narrow {
 			return
 		}
 		draw_preview Right + 28.0, My + 24.0
@@ -1820,7 +1923,16 @@ object settings_window : gui.window {
 	// a value of the programs' look: config.cby's (cabpatch.look), or the style's
 	str look_of const str &Name {
 		str Own = conf.unquoted F.second("look", Name)
-		return Own.length > 0 ? Own : look_preset(style, Name)
+		if Own.length > 0 {
+			return Own
+		}
+		// (the scheme's colour, if one's shown and it's a colour)
+		for L in scheme_colors(scheme_shown).split "\n" {
+			if L.starts_with Name + " " {
+				return L[Name.length + 1 to]
+			}
+		}
+		return look_preset style, Name
 	}
 
 	int look_number const str &Name {
@@ -3883,6 +3995,17 @@ object settings_window : gui.window {
 		} else if Row == 16 {
 			F.set "layout", Choice == 0 ? "\"smart\"" : "\"master\""
 			changed "layout"
+		} else if Row == 17 {
+			// the dark style: Cabpatch's at once, and kept by it (not config.cby)
+			cabpatch.run "dark " + (Choice == 1 ? "on" : "off")
+			read_dark
+		} else if Row == 18 {
+			// the dark scheme (the light one: daylight), in place of colours of
+			// its own: config.cby's four cabpatch.color lines are the scheme's now
+			list str DarkNames = {"mocha", "graphite", "slate", "i3"}
+			F.set "scheme", "\"daylight\", \"" + DarkNames[Choice] + "\""
+			F.remove_all "color", ""
+			changed "scheme"
 		} else if Row == 15 {
 			// windows behind a launcher or the control centre: solid, faded, or faint
 			list str Fades = {"1.0", "0.6", "0.3"}
@@ -4027,6 +4150,10 @@ object settings_window : gui.window {
 			PrScroll = Steps > 0.0 ? PrScroll - 60 : PrScroll + 60
 			PrScroll = PrScroll > PrMost ? PrMost : PrScroll
 			PrScroll = PrScroll < 0 ? 0 : PrScroll
+		} else if Page == LOOKS && LooksPart == 0 && Search.length == 0 {
+			LooksScroll = Steps > 0.0 ? LooksScroll - 60 : LooksScroll + 60
+			LooksScroll = LooksScroll > LooksMost ? LooksMost : LooksScroll
+			LooksScroll = LooksScroll < 0 ? 0 : LooksScroll
 		} else if Page == PROGRAMS && Search.length == 0 {
 			ProgScroll = Steps > 0.0 ? ProgScroll - 60 : ProgScroll + 60
 			ProgScroll = ProgScroll > ProgMost ? ProgMost : ProgScroll
