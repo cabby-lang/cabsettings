@@ -54,16 +54,21 @@ grep -q '^	cabpatch.smart_gaps false$' "$CONFIG" || fail "gaps round one alone: 
 echo "ok   Looks: the tiling (master and stack), and gaps round a window alone, saved"
 # half a screen: the pages as icons, the tiling under the rest (no preview)
 fresh
-CABSETTINGS_SIZE=930x1000 window looks "$(shot looks-narrow) press 1 839 834; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
+CABSETTINGS_SIZE=930x1000 window looks "$(shot looks-narrow) press 1 839 896; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
 grep -q '^	cabpatch.layout "master"$' "$CONFIG" || fail "half a screen: the tiling, under the rest: $(grep layout "$CONFIG")"
 echo "ok   half a screen: the pages as icons, and Looks' tiling under the rest"
 # the colours: a dark scheme chosen (Slate), with the light one (Daylight),
 # in place of the config's four colour lines
 fresh
-CABSETTINGS_SIZE=1180x1000 window looks "press 1 729 671; wait 50; $(shot looks-scheme) press-key Ctrl+S; wait 50;" >/dev/null
+CABSETTINGS_SIZE=1180x1000 window looks "press 1 729 733; wait 50; $(shot looks-scheme) press-key Ctrl+S; wait 50;" >/dev/null
 grep -q '^	cabpatch.scheme "daylight", "slate"$' "$CONFIG" || fail "the dark colours, saved: $(grep scheme "$CONFIG")"
 ! grep -q '^	cabpatch.color ' "$CONFIG" || fail "the colour lines the scheme's now: $(grep 'cabpatch.color' "$CONFIG")"
 echo "ok   Looks: the dark colours (a scheme), saved, in place of colours of its own"
+# a light scheme chosen (Silver, the Mac's greys), the dark one kept
+fresh
+CABSETTINGS_SIZE=1180x1000 window looks "press 1 729 733; wait 50; press 1 655 684; wait 50; $(shot looks-light) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.scheme "silver", "slate"$' "$CONFIG" || fail "the light colours, saved, the dark kept: $(grep scheme "$CONFIG")"
+echo "ok   Looks: the light colours (Silver), saved, the dark ones kept"
 
 fresh
 window background "wait 200; $(shot background) press 1 465 181; wait 50; $(shot background-chosen) press-key Ctrl+S; wait 50;" >/dev/null
