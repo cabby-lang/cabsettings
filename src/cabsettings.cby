@@ -24,7 +24,7 @@ use camera
 use settings
 use schemes
 use processes
-use local look
+use look
 use local cabpatch
 use local conf
 use local sound
