@@ -93,7 +93,7 @@ grep -q 'cabpatch.keyboard "us,cabby,cabby", ",greek,oldenglish", "grp:ctrl_spac
 echo "ok   Typing: Cabby's Greek and Old English keyboards turned on, Ctrl+Space between them"
 
 fresh
-out=$(window background "wait 200; press 1 465 181; press 1 1000 212; wait 50; $(shot background-login) press-key Ctrl+S; wait 50; text secret; $(shot password) wait 50;")
+out=$(window background "wait 200; press 1 465 181; press 1 1000 212; wait 50; $(shot background-login) press-key Ctrl+S; wait 50; caps on; text secret; $(shot password-caps) caps off; wait 50; $(shot password) wait 50;")
 echo "$out" | grep -q "password asked: true" || fail "the login screen's picture: the password asked for: $out"
 grep -q 'hills-2.png' "$CONFIG" || fail "the desktop's saved before it's asked"
 echo "$out" | grep -q secret && fail "the password said: $out"

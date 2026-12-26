@@ -2446,6 +2446,10 @@ object settings_window : gui.window {
 		int Part = C.part "entry", Name, X, Y, W, 36.0
 		if Which != F_PASSWORD {
 			C.part_detail Part, Text.length > 0 ? Text : "nothing typed"
+		} else if Field == Which && gui.caps_lock {
+			// (a password typed with Caps Lock on: its sign at the field's end, and said)
+			look.caps_lock_sign C, X + W - 28.0, Y + 8.0, 20.0
+			C.part_detail Part, "Caps Lock is on"
 		}
 	}
 
