@@ -16,9 +16,10 @@ struct sound_device {
 	bool Muted
 }
 
-// what pactl says, or "" if it can't be run
+// what pactl says, or "" if it can't be run (not there, or it failed)
 str sound.run const list str &Arguments {
-	return shell.run_program Arguments
+	str Said = shell.try_program Arguments
+	return shell.last_status == 0 ? Said : ""
 }
 
 // how loud, from pactl's volume ({"front-left": {"value_percent": "45%"}, ...}): the loudest channel
