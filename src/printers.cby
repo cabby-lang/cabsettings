@@ -105,7 +105,7 @@ str printers.default {
 
 bool printers.make_default const str &Name {
 	list str Ask = {"lpoptions", "-d", Name.copy}
-	shell.run_program_with Ask, ""
+	shell.try_program Ask        // (lpoptions not there, or refused: the default unchanged, as said)
 	return printers.default == Name
 }
 
