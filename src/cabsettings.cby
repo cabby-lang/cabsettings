@@ -697,6 +697,11 @@ object settings_window : gui.window {
 		Z.Kind = Kind
 		Z.Index = Index
 		Zones.add Z
+		// (lit with the mouse over it: it does something when clicked; not a
+		// slider, a field, or the screens' layout, dragged)
+		if Kind != Z_SLIDER && Kind != Z_FIELD && Kind != Z_SEARCH && Kind != Z_CAM_SLIDE && Kind != Z_SND_SLIDE && Kind != Z_P_SLIDE && Kind != Z_SCREEN {
+			C.clickable X, Y, W, H
+		}
 	}
 
 	int zone_hit double X, double Y {
