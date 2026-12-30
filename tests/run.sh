@@ -167,6 +167,20 @@ grep -q '^	cabpatch.spawn_once "nm-applet --indicator"$' "$CONFIG" || fail "one 
 grep -q "pkill -x -f -- cabbar" "$WORK/stopped" || fail "the one turned off, stopped: $(cat "$WORK/stopped" 2>/dev/null)"
 echo "ok   Starting up: one turned off (and stopped), one added"
 
+# widgets: two turned on (the second under the first, in its corner),
+# one moved to another corner; then one turned off, kept commented
+fresh
+mkdir -p "$WORK/widgets"
+for W in clock month note; do
+	printf '// %s.cby -- a widget: a %s for the tests\n\nuse widgets\n\t\twidgets.place self, "top right"\n\t\tset_size 280, 128\n' "$W" "$W" >"$WORK/widgets/$W.cby"
+done
+CABPATCH_WIDGETS=$WORK/widgets window widgets "press 1 1050 168; wait 50; press 1 1050 276; wait 50; press 1 462 325; wait 50; $(shot widgets) press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	cabpatch.widget "clock", "top right"$' "$CONFIG" || fail "a widget turned on, where it says it goes: $(grep widget "$CONFIG")"
+grep -q '^	cabpatch.widget "month", "bottom left"$' "$CONFIG" || fail "a widget turned on, moved to the bottom left: $(grep widget "$CONFIG")"
+CABPATCH_WIDGETS=$WORK/widgets window widgets "press 1 1050 168; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
+grep -q '^	// cabpatch.widget "clock", "top right"$' "$CONFIG" || fail "a widget turned off, kept: $(grep widget "$CONFIG")"
+echo "ok   Widgets: turned on, put in a corner, turned off"
+
 # the camera (Cabby's pretend one): brightness right up, an automatic
 # exposure switched off, saved in Cabby's own camera file, by its name
 fresh
