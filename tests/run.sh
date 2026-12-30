@@ -31,6 +31,8 @@ echo "ok   config.cby's lines: $(echo "$out" | grep -c '^ok') things read and ch
 # ---- 2. its window (a script's points are the canvas's: the window's
 # less its 12 pixel margin)
 export HOME=$WORK/home XDG_CONFIG_HOME=$WORK/config
+# (only the test's pictures for the background: not this computer's, in /usr/share/backgrounds)
+export CABSETTINGS_PICTURES=$HOME/Pictures
 unset CABPATCH_CONFIG WAYLAND_DISPLAY
 # (not the Cabpatch you're using, if you are: none, till one's pretended)
 export CABPATCH_SOCKET=$WORK/no-cabpatch.sock

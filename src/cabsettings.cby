@@ -647,6 +647,10 @@ object settings_window : gui.window {
 		Pictures.clear
 		Thumbs.clear
 		list str Places = {"/usr/share/backgrounds", directories.home + "/.config/backgrounds", directories.home + "/Pictures/Wallpapers", directories.home + "/Pictures"}
+		// (the tests': only their own pictures, not this computer's)
+		if shell.has "CABSETTINGS_PICTURES" {
+			Places = shell.get("CABSETTINGS_PICTURES").split ":"
+		}
 		for Place in Places {
 			if !directories.exists(Place) {
 				continue
