@@ -34,6 +34,15 @@ struct start_line {
 	bool Live
 }
 
+// a widget on the desktop: cabpatch.widget "clock", "top right", on or
+// commented out
+struct widget_line {
+	int Line
+	str Name           // "clock" (or a path)
+	str Where          // "top right", "top right 176 24"
+	bool Live
+}
+
 // a key, as config.cby binds it
 struct bind_line {
 	int Line           // which line
@@ -397,6 +406,38 @@ object config_file {
 	void add_start const str &Command {
 		int At = end_of_main
 		Lines.insert At, "\tcabpatch.spawn_once " + conf.quoted(Command)
+	}
+
+	// ---- widgets: cabpatch.widget "clock", "top right"
+
+	list widget_line widgets {
+		list widget_line Out
+		for i in Lines.length {
+			call_line C = conf.call_of Lines[i]
+			if C.Name != "widget" {
+				continue
+			}
+			list str A = conf.args C.Args
+			if A.length != 2 || !A[0].starts_with("\"") || !A[1].starts_with("\"") {
+				continue
+			}
+			widget_line W
+			W.Line = (int)i
+			W.Name = conf.unquoted A[0]
+			W.Where = conf.unquoted A[1]
+			W.Live = C.Live
+			Out.add W
+		}
+		return Out
+	}
+
+	void set_widget int I, const str &Name, const str &Where {
+		set_line I, conf.quoted(Name) + ", " + conf.quoted(Where)
+	}
+
+	void add_widget const str &Name, const str &Where {
+		int At = end_of_main
+		Lines.insert At, "\tcabpatch.widget " + conf.quoted(Name) + ", " + conf.quoted(Where)
 	}
 
 	// ---- the wallpaper: spawn_once "cabbar wallpaper PICTURE"

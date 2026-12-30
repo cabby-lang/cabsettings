@@ -117,7 +117,7 @@ The search (Ctrl+F) finds a setting by its words. Ctrl+S saves; Ctrl+Z, or
 Undo, puts back what's changed since it was last saved.
 
 `cabsettings background` (or `looks`, `rules`, `keys`, `starting`,
-`locking`, `screens`, `typing`, `sound`, `camera`, `printers`, `programs`,
+`widgets`, `locking`, `screens`, `typing`, `sound`, `camera`, `printers`, `programs`,
 `access`) opens at that page. cabbar's control centre's Settings button opens it.
 
 ## Building

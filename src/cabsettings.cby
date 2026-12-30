@@ -6,7 +6,7 @@
 //
 //	cabsettings              its first page, Looks
 //	cabsettings background   another: looks, background, keys, rules,
-//	                         screens, starting, typing, locking, access
+//	                         screens, starting, widgets, typing, locking, access
 //
 // The login screen's picture (greetd's, /etc/greetd/current_background.jpg)
 // is everyone's, so saving it asks for your password, and copies the
@@ -37,17 +37,18 @@ const int BACKGROUND = 1
 const int RULES = 2
 const int KEYS = 3
 const int STARTING = 4
-const int LOCKING = 5
-const int SCREENS = 6
-const int TYPING = 7
-const int SOUND = 8
-const int CAMERA = 9
-const int PRINTERS = 10
-const int PROGRAMS = 11
-const int ACCESS = 12
-const int PAGES = 13
-const int GROUP_TWO = 6           // (the first page of the second group, and of the third)
-const int GROUP_THREE = 11
+const int WIDGETS = 5
+const int LOCKING = 6
+const int SCREENS = 7
+const int TYPING = 8
+const int SOUND = 9
+const int CAMERA = 10
+const int PRINTERS = 11
+const int PROGRAMS = 12
+const int ACCESS = 13
+const int PAGES = 14
+const int GROUP_TWO = 7           // (the first page of the second group, and of the third)
+const int GROUP_THREE = 12
 
 // what's clicked: a kind of zone
 const int Z_PAGE = 1
@@ -101,6 +102,8 @@ const int Z_PR_START = 48      // Index: the printer's: a stopped one started ag
 const int Z_JOB_STOP = 49      // Index: the job's: stopped
 const int Z_PR_FIND = 50
 const int Z_PR_ADD = 51        // Index: the printer found's
+const int Z_W_SWITCH = 52      // Index: the widget's (its row)
+const int Z_W_PLACE = 53       // Index: the widget's, times ten, and the corner
 const int F_PROG = 1000        // a program's setting typed into: F_PROG + Prog * 100 + its index
 
 // the text fields
@@ -135,6 +138,16 @@ struct zone {
 struct found {
 	str Words
 	int Page
+}
+
+// a widget there is to put on the desktop: a Cabby file in your widgets
+// folder or Cabpatch's
+struct widget_file {
+	str Name                      // "clock"
+	str Path
+	str About                     // what its file's first line says it is
+	str Default                   // where it says it goes ("top right")
+	int High                      // its height (its set_size's), for those above it in a corner
 }
 
 // the colors offered for a swatch: Catppuccin Mocha's
@@ -470,6 +483,8 @@ object settings_window : gui.window {
 	double MapScale = 1.0
 	// Starting up
 	list start_line Starts
+	list widget_file WidgetFiles   // the widgets there are
+	list widget_line Widgets       // config.cby's widget lines
 	list str Stopping           // programs turned off: stopped as it's saved
 	str NewStart
 	// the mouse: the cursor themes there are
@@ -540,6 +555,8 @@ object settings_window : gui.window {
 		LoginPicture = ""
 		Rules = F.rules
 		Starts = F.starts
+		Widgets = F.widgets
+		read_widgets
 		CursorThemes = cursor_themes
 		Stopping.clear
 		WorkspaceFor = -1
@@ -715,12 +732,12 @@ object settings_window : gui.window {
 	}
 
 	list str page_names {
-		list str Out = {"Looks", "Background", "Window rules", "Keys", "Starting up", "Locking", "Screens", "Typing and mouse", "Sound", "Camera", "Printers", "Programs", "Accessibility"}
+		list str Out = {"Looks", "Background", "Window rules", "Keys", "Starting up", "Widgets", "Locking", "Screens", "Typing and mouse", "Sound", "Camera", "Printers", "Programs", "Accessibility"}
 		return Out
 	}
 
 	list str page_icons {
-		list str Out = {"looks", "image", "rules", "keyboard", "play", "lock", "screen", "mouse", "volume", "camera", "printer", "launcher", "person"}
+		list str Out = {"looks", "image", "rules", "keyboard", "play", "overview", "lock", "screen", "mouse", "volume", "camera", "printer", "launcher", "person"}
 		return Out
 	}
 
@@ -760,6 +777,8 @@ object settings_window : gui.window {
 			draw_screens Mx, My, Mw, Mh
 		} else if Page == STARTING {
 			draw_starting Mx, My, Mw, Mh
+		} else if Page == WIDGETS {
+			draw_widgets Mx, My, Mw, Mh
 		} else if Page == LOCKING {
 			draw_locking Mx, My, Mw
 		} else if Page == TYPING {
@@ -834,9 +853,13 @@ object settings_window : gui.window {
 		look.card_edged C, 0.0, Y, Sw, Ph, Edge
 		list str Names = page_names
 		list str Icons = page_icons
+		// (each page's row as tall as fits above where it all lives: 44 at most)
+		double Step = (Ph - 10.0 - 24.0 - (Narrow ? 10.0 : 64.0)) / (double)PAGES
+		Step = Step > 44.0 ? 44.0 : (Step < 30.0 ? 30.0 : Step)
+		double Rh = Step - 2.0
 		for i in PAGES {
 			// (a little room between the groups, a faint line in it)
-			double Ry = Y + 10.0 + 44.0 * (double)i + (i >= GROUP_TWO ? 12.0 : 0.0) + (i >= GROUP_THREE ? 12.0 : 0.0)
+			double Ry = Y + 10.0 + Step * (double)i + (i >= GROUP_TWO ? 12.0 : 0.0) + (i >= GROUP_THREE ? 12.0 : 0.0)
 			if i == GROUP_TWO || i == GROUP_THREE {
 				C.set_color BORDER
 				C.fill_rectangle 18, (int)(Ry - 7.0), (int)(Sw - 36.0), 1
@@ -844,17 +867,17 @@ object settings_window : gui.window {
 			bool On = (int)i == Page && Search.length == 0
 			if On {
 				C.set_color ACCENT
-				C.fill_round_rectangle 10.0, Ry, Sw - 20.0, 42.0, look.control_radius
+				C.fill_round_rectangle 10.0, Ry, Sw - 20.0, Rh, look.control_radius
 			}
 			str Ink = On ? ON_ACCENT.copy : TEXT.copy
-			look.icon C, Icons[i], Ix, Ry + 11.0, 20.0, Ink
+			look.icon C, Icons[i], Ix, Ry + (Rh - 20.0) / 2.0, 20.0, Ink
 			if !Narrow {
 				C.set_font On ? "Sans Bold 13" : "Sans 13"
 				C.set_color Ink
-				C.write 54.0, Ry + 12.0, Names[i]
+				C.write 54.0, Ry + Rh / 2.0 - 9.0, Names[i]
 			}
-			zone_at 10.0, Ry, Sw - 20.0, 42.0, Z_PAGE, (int)i
-			int Part = C.part "tab", Names[i], 10.0, Ry, Sw - 20.0, 42.0
+			zone_at 10.0, Ry, Sw - 20.0, Rh, Z_PAGE, (int)i
+			int Part = C.part "tab", Names[i], 10.0, Ry, Sw - 20.0, Rh
 			C.part_selected Part, On
 		}
 		if Narrow {
@@ -3308,6 +3331,216 @@ object settings_window : gui.window {
 		changed "start " + Command
 	}
 
+	// ---- widgets on the desktop: cabpatch.widget "clock", "top right"
+
+	// the widgets there are: yours (~/.config/cabpatch/widgets), then
+	// Cabpatch's, each once, by name
+	void read_widgets {
+		WidgetFiles.clear
+		str Here = shell.has("CABPATCH_WIDGETS") ? shell.get("CABPATCH_WIDGETS") : ""
+		list str Folders = {Here, directories.home + "/.config/cabpatch/widgets", "/usr/local/share/cabpatch/widgets", "/usr/share/cabpatch/widgets"}
+		for Folder in Folders {
+			if Folder.length == 0 || !directories.exists(Folder) {
+				continue
+			}
+			for File in directories.list Folder {
+				if !File.ends_with(".cby") {
+					continue
+				}
+				str Name = File[0 to File.length - 5]
+				bool Seen = false
+				for W in WidgetFiles {
+					if W.Name == Name {
+						Seen = true
+					}
+				}
+				if !Seen {
+					widget_file About = widget_about(Name, Folder + "/" + File)
+					WidgetFiles.add About
+				}
+			}
+		}
+	}
+
+	// what a widget's file says of it: its first line ("clock.cby -- a
+	// widget: the time, big"), where it goes, and its height
+	widget_file widget_about const str &Name, const str &Path const {
+		widget_file W
+		W.Name = Name.copy
+		W.Path = Path.copy
+		W.Default = "top right"
+		W.High = 160
+		str Text = files.read(Path) else ""
+		for Line in Text.split "\n" {
+			str T = Line.trim
+			if W.About.length == 0 && T.starts_with("// ") && T.contains(" -- ") {
+				str Said = T[T.find(" -- ") + 4 to].trim
+				W.About = Said.starts_with("a widget: ") ? Said[10 to] : Said.copy
+			}
+			if T.starts_with "widgets.place self, \"" {
+				str After = T[21 to]
+				long Q = After.find "\""
+				if Q > 0 {
+					W.Default = After[0 to Q - 1]
+				}
+			}
+			if T.starts_with "set_size " {
+				list str Nums = T[9 to].split ","
+				if Nums.length == 2 && Nums[1].trim.is_int {
+					W.High = Nums[1].trim.to_int
+				}
+			}
+		}
+		return W
+	}
+
+	// the corners a widget can go in, as config.cby says them
+	list str widget_corners const {
+		list str Out = {"top left", "top right", "bottom left", "bottom right"}
+		return Out
+	}
+
+	// which corner a place is in ("top right 176 24": 1), -1 for none of them
+	int corner_of const str &Where const {
+		list str Corners = widget_corners
+		for i in Corners.length {
+			if Where.starts_with Corners[i] {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	// config.cby's line for a widget (-1: none)
+	int widget_line_of const str &Name const {
+		for i in Widgets.length {
+			if Widgets[i].Name == Name {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	int widget_high const str &Name const {
+		for W in WidgetFiles {
+			if W.Name == Name {
+				return W.High
+			}
+		}
+		return 160
+	}
+
+	// the widgets on in each corner, one above another: each given the space
+	// from the top (or the bottom) that clears those before it
+	void stack_widgets {
+		list str Corners = widget_corners
+		int Gap = (int)(look.gap * 3.0)
+		for c in Corners.length {
+			int Down = Gap
+			for i in Widgets.length {
+				if !Widgets[i].Live || corner_of(Widgets[i].Where) != (int)c {
+					continue
+				}
+				str Where = Down == Gap ? Corners[c].copy : Corners[c] + " " + Down.text + " " + Gap.text
+				if Where != Widgets[i].Where {
+					F.set_widget Widgets[i].Line, Widgets[i].Name, Where
+				}
+				Down += widget_high(Widgets[i].Name) + Gap
+			}
+		}
+		Widgets = F.widgets
+	}
+
+	void widget_switch int Row {
+		if Row < 0 || Row >= WidgetFiles.length {
+			return
+		}
+		str Name = WidgetFiles[Row].Name.copy
+		int I = widget_line_of Name
+		if I < 0 {
+			F.add_widget Name, WidgetFiles[Row].Default
+		} else {
+			F.set_live Widgets[I].Line, !Widgets[I].Live
+		}
+		Widgets = F.widgets
+		stack_widgets
+		changed "widget " + Name
+	}
+
+	void widget_place int Row, int Corner {
+		if Row < 0 || Row >= WidgetFiles.length {
+			return
+		}
+		str Name = WidgetFiles[Row].Name.copy
+		int I = widget_line_of Name
+		list str Corners = widget_corners
+		if I < 0 || Corner < 0 || Corner >= Corners.length {
+			return
+		}
+		F.set_widget Widgets[I].Line, Name, Corners[Corner]
+		Widgets = F.widgets
+		stack_widgets
+		changed "widget " + Name
+	}
+
+	void draw_widgets double Mx, double My, double Mw, double Mh {
+		double X = Mx + 28.0
+		double Right = Mx + Mw - 28.0
+		double W = Right - X
+		C.set_font "Sans Bold 20"
+		C.set_color TEXT
+		C.write X, My + 24.0, "Widgets"
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write X, My + 54.0, look.fitted(C, "Small programs of their own on the desktop, under the windows. Saved, they're put there, or taken away, at once.", W)
+		double Y = My + 86.0
+		double Bottom = My + Mh - SAVE_BAR - 20.0
+		if WidgetFiles.length == 0 {
+			C.write X, Y + 12.0, look.fitted(C, "No widgets here: Cabpatch's are in share/cabpatch/widgets once it's installed, and yours go in ~/.config/cabpatch/widgets.", W)
+		}
+		list str Corners = {"Top left", "Top right", "Bottom left", "Bottom right"}
+		for i in WidgetFiles.length {
+			int I = widget_line_of WidgetFiles[i].Name
+			bool On = I >= 0 && Widgets[I].Live
+			double High = On ? ROW + 46.0 : ROW
+			if Y + High > Bottom {
+				break
+			}
+			row_line X, Y, W
+			str Title = WidgetFiles[i].Name[0 to 0].upper + WidgetFiles[i].Name[1 to]
+			C.set_font "Sans 13"
+			C.set_color On ? TEXT : SUBTEXT
+			C.write X, Y + 12.0, look.fitted(C, Title + (WidgetFiles[i].About.length > 0 ? ": " + WidgetFiles[i].About : ""), W - 120.0)
+			C.set_font "Mono 9"
+			C.set_color FAINT
+			str Line = I >= 0 ? (On ? "" : "// ") + "cabpatch.widget " + conf.quoted(Widgets[I].Name) + ", " + conf.quoted(Widgets[I].Where) : "(not in config.cby)"
+			C.write X, Y + 34.0, look.fitted(C, Line, W - 120.0)
+			look.switch C, Right - 82.0, Y + 20.0, On
+			zone_at Right - 100.0, Y + 10.0, 60.0, 40.0, Z_W_SWITCH, (int)i
+			int Part = C.part "switch", Title, Right - 82.0, Y + 20.0, 36.0, 20.0
+			C.part_selected Part, On
+			if On {
+				// the corner it's in
+				int Here = corner_of Widgets[I].Where
+				C.set_font "Sans 12"
+				double Cx = X
+				for c in Corners.length {
+					double Bw = C.text_width(Corners[c]) + 22.0
+					bool Lit = (int)c == Here
+					C.set_color Lit ? ACCENT : FIELD
+					C.fill_round_rectangle Cx, Y + 58.0, Bw, 28.0, 6.0
+					C.set_color Lit ? ON_ACCENT : TEXT
+					C.write Cx + 11.0, Y + 64.0, Corners[c]
+					zone_at Cx, Y + 58.0, Bw, 28.0, Z_W_PLACE, (int)i * 10 + (int)c
+					int Pc = C.part "toggle", Title + ": " + Corners[c], Cx, Y + 58.0, Bw, 28.0
+					C.part_selected Pc, Lit
+					Cx += Bw + 6.0
+				}
+			}
+			Y += High
+		}
+	}
+
 	// ---- the keyboard's layouts: Layout ("us,cabby") and Variant (",greek"), side by side
 
 	list str cabby_keyboards {
@@ -3628,11 +3861,11 @@ object settings_window : gui.window {
 	// what the search finds: settings whose words have what's typed
 	list found findable {
 		list found Out
-		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Tiling smart master stack layout new windows split gaps alone", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio", "Programs icons icon theme cabrider cabemu cabview settings", "Printers printing print add a printer test page queue jobs cancel cups default"}
+		list str Words = {"Style cabby minimal", "Corners round", "Gap between windows", "Highlight border focused window", "See-through opacity transparent", "Animations windows behind a menu faded launcher", "Colours colors background border focused header", "The programs' look: cards, corners, colours, accent theme", "Background wallpaper picture", "Login screen picture greeter", "Keys shortcuts bindings", "Held with the others Alt Super mod", "A key of your own", "Window rules float floating workspace borderless headerless app id", "Tiling smart master stack layout new windows split gaps alone", "Screens monitors displays resolution size refresh rate Hz scale arrangement rotation turned portrait pen tablet touchscreen", "Starting up autostart programs started spawn_once", "Widgets on the desktop clock month calendar note system", "The keys go to the window the mouse is over focus follows", "Keyboard layouts variants options greek latin german old english cabby", "Mouse touchpad pointer speed natural scrolling tap to click left-handed cursor size theme", "Locking lock screen idle screens off sleep suspend cablock swayidle", "Accessibility screen reader Orca", "Camera webcam brightness contrast exposure focus picture", "Sound speakers headphones microphone volume mute output input audio", "Programs icons icon theme cabrider cabemu cabview settings", "Printers printing print add a printer test page queue jobs cancel cups default"}
 		// (the Looks page's: and which of its parts, the windows' or the programs')
 		int Windows = LOOKS + 100
 		int Programs = LOOKS + 200
-		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, Windows, SCREENS, STARTING, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND, PROGRAMS, PRINTERS}
+		list int Pages = {Windows, Windows, Windows, Windows, Windows, Windows, Windows, Programs, BACKGROUND, BACKGROUND, KEYS, KEYS, KEYS, RULES, Windows, SCREENS, STARTING, WIDGETS, TYPING, TYPING, TYPING, LOCKING, ACCESS, CAMERA, SOUND, PROGRAMS, PRINTERS}
 		str Want = Search.lower
 		for i in Words.length {
 			if Words[i].lower.contains Want {
@@ -3836,6 +4069,10 @@ object settings_window : gui.window {
 			Field = F_SEARCH
 		} else if Kind == Z_SEG {
 			chose I / 10, I % 10
+		} else if Kind == Z_W_SWITCH {
+			widget_switch I
+		} else if Kind == Z_W_PLACE {
+			widget_place I / 10, I % 10
 		} else if Kind == Z_ICONS {
 			step_icons I == 0 ? -1 : 1
 		} else if Kind == Z_P_SWITCH {
@@ -4563,7 +4800,7 @@ object settings_window : gui.window {
 int main int Argc, str Argv[] {
 	settings_window S
 	if Argc > 1 {
-		list str Names = {"looks", "background", "rules", "keys", "starting", "locking", "screens", "typing", "sound", "camera", "printers", "programs", "access"}
+		list str Names = {"looks", "background", "rules", "keys", "starting", "widgets", "locking", "screens", "typing", "sound", "camera", "printers", "programs", "access"}
 		int P = (int)Names.find(Argv[1].lower)
 		S.Page = P >= 0 ? P : 0
 		if S.Page == RULES {
