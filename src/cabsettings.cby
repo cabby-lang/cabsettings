@@ -3355,7 +3355,7 @@ object settings_window : gui.window {
 					}
 				}
 				if !Seen {
-					widget_file About = widget_about(Name, Folder + "/" + File)
+					widget_file About = widget_about Name, Folder + "/" + File
 					WidgetFiles.add About
 				}
 			}
@@ -3370,7 +3370,7 @@ object settings_window : gui.window {
 		W.Path = Path.copy
 		W.Default = "top right"
 		W.High = 160
-		str Text = files.read(Path) else ""
+		str Text = files.read Path else ""
 		for Line in Text.split "\n" {
 			str T = Line.trim
 			if W.About.length == 0 && T.starts_with("// ") && T.contains(" -- ") {
