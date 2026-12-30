@@ -183,10 +183,11 @@ CABPATCH_WIDGETS=$WORK/widgets window widgets "press 1 1050 168; wait 50; press-
 grep -q '^	// cabpatch.widget "clock", "top right"$' "$CONFIG" || fail "a widget turned off, kept: $(grep widget "$CONFIG")"
 echo "ok   Widgets: turned on, put in a corner, turned off"
 
-# the camera (Cabby's pretend one): brightness right up, an automatic
+# the camera (Cabby's pretend one, alone: not a webcam of this computer's,
+# which came first in the list): brightness right up, an automatic
 # exposure switched off, saved in Cabby's own camera file, by its name
 fresh
-out=$(CABBY_CAMERA_TEST=1 window camera "pause 200; wait 100; press 1 735 230; wait 50; press 1 790 368; wait 50; $(shot camera) press-key Ctrl+S; wait 50;")
+out=$(CABBY_CAMERA_TEST=only window camera "pause 200; wait 100; press 1 735 230; wait 50; press 1 790 368; wait 50; $(shot camera) press-key Ctrl+S; wait 50;")
 grep -q "^chosen Test pattern$" "$XDG_CONFIG_HOME/cabby/camera" || fail "the camera chosen, kept: $(cat "$XDG_CONFIG_HOME/cabby/camera" 2>/dev/null)"
 grep -q "^keep Test pattern	brightness	6[0-4]$" "$XDG_CONFIG_HOME/cabby/camera" && grep -q "^keep Test pattern	auto_exposure	0$" "$XDG_CONFIG_HOME/cabby/camera" || fail "its settings, kept: $(cat "$XDG_CONFIG_HOME/cabby/camera" 2>/dev/null)"
 echo "$out" | grep -q "said: Saved" || fail "said it was saved: $out"
