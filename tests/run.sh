@@ -32,6 +32,8 @@ echo "ok   config.cby's lines: $(echo "$out" | grep -c '^ok') things read and ch
 # less its 12 pixel margin)
 export HOME=$WORK/home XDG_CONFIG_HOME=$WORK/config
 unset CABPATCH_CONFIG WAYLAND_DISPLAY
+# (not the Cabpatch you're using, if you are: none, till one's pretended)
+export CABPATCH_SOCKET=$WORK/no-cabpatch.sock
 mkdir -p "$HOME/Pictures" "$XDG_CONFIG_HOME/cabpatch"
 for N in 1 2 3; do cp "$HERE/hills.png" "$HOME/Pictures/hills-$N.png"; done
 fresh() { sed 's#/usr/share/backgrounds/BG1.jpg#~/Pictures/hills-1.png#' "$HERE/config.cby" >"$XDG_CONFIG_HOME/cabpatch/config.cby"; }
