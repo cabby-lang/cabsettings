@@ -73,6 +73,7 @@ const int Z_FOUND = 19
 const int Z_PSWATCH = 20       // the programs' look: a color (its name's, among look_colors)
 const int Z_PPALETTE = 21
 const int Z_LOOK_RESET = 22
+const int Z_LOGIN_SCHEME = 54  // the login screen's colors: 0 dark, 1 light
 const int Z_RULE_OPT = 23      // Index: the rule's, times ten, and the option (rule_options)
 const int Z_RULE_DEL = 24
 const int Z_WORKSPACE = 25     // Index: the workspace (0: any)
@@ -452,6 +453,8 @@ object settings_window : gui.window {
 	str LoginPicture            // asked for: copied there once the password's given
 	int DesktopNow = -1         // the wallpaper's, among Pictures
 	int LoginNow = -1
+	str LoginScheme             // the login screen's colors now (/etc/cabgreet/settings's scheme: mocha, Cabby's dark, unless it says)
+	str LoginSchemeTo           // ...chosen here, not saved yet ("": as it is); saved with the password, as the picture is
 	// Keys
 	list bind_line Binds
 	int Listening = -1          // the row waiting for new keys (-2: a key of your own's)
@@ -553,6 +556,7 @@ object settings_window : gui.window {
 		Listening = -1
 		Clash = ""
 		LoginPicture = ""
+		LoginSchemeTo = ""
 		Rules = F.rules
 		Starts = F.starts
 		Widgets = F.widgets
@@ -673,12 +677,33 @@ object settings_window : gui.window {
 		mark_wallpapers
 	}
 
+	// where the login screen's files are: /etc (CABSETTINGS_ETC: the tests',
+	// a folder of their own)
+	str etc const {
+		return shell.has("CABSETTINGS_ETC") ? shell.get("CABSETTINGS_ETC") : "/etc"
+	}
+
+	// the login screen's colors now: its settings' scheme line, else Cabby's dark
+	str login_scheme_now {
+		str File = etc + "/cabgreet/settings"
+		if files.exists File {
+			for Line in files.lines File {
+				str T = Line.trim
+				if T.starts_with "scheme " {
+					return T[7 to].trim
+				}
+			}
+		}
+		return "mocha"
+	}
+
 	// which pictures are the wallpaper and the login screen's now
 	void mark_wallpapers {
+		LoginScheme = login_scheme_now
 		DesktopNow = -1
 		LoginNow = -1
 		str Desk = F.wallpaper.replace "~", directories.home
-		str Login = "/etc/greetd/current_background.jpg"
+		str Login = etc + "/greetd/current_background.jpg"
 		long LoginSize = files.exists(Login) ? files.size(Login) : -1
 		for i in Pictures.length {
 			if Pictures[i] == Desk {
@@ -2263,8 +2288,27 @@ object settings_window : gui.window {
 		C.write Ax, Ay, Chosen >= 0 ? "USE IT FOR" : "PICK A PICTURE"
 		use_box Ax, Ay + 24.0, 0, "Your desktop", "Just you", UseDesktop
 		use_box Ax, Ay + 96.0, 1, "Login screen", "Everyone sees it: asks for your password", UseLogin
+		// (the login screen's colors: dark or light, whatever the picture)
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write Ax, Ay + 176.0, "Login screen's colors"
+		str Shown = LoginSchemeTo.length > 0 ? LoginSchemeTo.copy : LoginScheme.copy
+		list str Kinds = {"Dark", "Light"}
+		double Kx = Ax + 150.0
+		for k in 2 {
+			bool On = (k == 1) == (Shown == "daylight")
+			C.set_color On ? ACCENT : FIELD
+			C.fill_round_rectangle Kx, Ay + 168.0, 72.0, 32.0, 8.0
+			C.set_font "Sans 12"
+			C.set_color On ? ON_ACCENT : TEXT
+			look.write_centered C, Kx + 36.0, Ay + 176.0, Kinds[k]
+			zone_at Kx, Ay + 168.0, 72.0, 32.0, Z_LOGIN_SCHEME, (int)k
+			int Part = C.part "toggle", "Login screen's colors: " + Kinds[k], Kx, Ay + 168.0, 72.0, 32.0
+			C.part_selected Part, On
+			Kx += 80.0
+		}
 		if Chosen >= 0 {
-			double Py = Ay + 172.0
+			double Py = Ay + 220.0
 			draw_thumb Chosen, Ax, Py, 300.0, 168.0
 			C.set_color "@card/90"
 			C.fill_round_rectangle Ax + 10.0, Py + 8.0, 280.0, 12.0, 6.0
@@ -3918,7 +3962,7 @@ object settings_window : gui.window {
 		C.fill_round_rectangle Bx, Y, Bw, 52.0, 10.0
 		int N = (int)Changed.length
 		str Says = Note.length > 0 ? Note.copy : N == 0 ? "Nothing to save" : (N == 1 ? "1 change" : N.text + " changes") + ", not saved yet"
-		if N > 0 && Note.length == 0 && LoginPicture.length > 0 {
+		if N > 0 && Note.length == 0 && (LoginPicture.length > 0 || LoginSchemeTo.length > 0) {
 			Says += " · the login screen's will ask for your password"
 		}
 		if N > 0 && Note.length == 0 && StyleTo.length > 0 {
@@ -4142,6 +4186,16 @@ object settings_window : gui.window {
 			} else {
 				UseLogin = !UseLogin
 				pick_for_login
+			}
+		} else if Kind == Z_LOGIN_SCHEME {
+			// (light: daylight; dark: mocha, Cabby style's own)
+			str Want = I == 1 ? "daylight" : "mocha"
+			bool Light = LoginScheme == "daylight"
+			LoginSchemeTo = (I == 1) == Light ? "" : Want
+			if LoginSchemeTo.length > 0 {
+				changed "login colors"
+			} else if Changed.contains "login colors" {
+				Changed.remove_at Changed.find("login colors")
 			}
 		} else if Kind == Z_KEYROW {
 			Listening = Listening == I ? -1 : I
@@ -4667,9 +4721,10 @@ object settings_window : gui.window {
 				return
 			}
 		}
-		bool Login = LoginPicture.length > 0
+		bool Login = LoginPicture.length > 0 || LoginSchemeTo.length > 0
 		bool Paper = Changed.contains "wallpaper"
-		bool OnlyLogin = Changed.length == 1 && Login
+		int LoginChanges = (LoginPicture.length > 0 ? 1 : 0) + (LoginSchemeTo.length > 0 ? 1 : 0)
+		bool OnlyLogin = Changed.length == LoginChanges && Login
 		if StyleTo.length > 0 {
 			// (the programs' look, as changed here: kept in the new one)
 			list str Looks
@@ -4725,9 +4780,11 @@ object settings_window : gui.window {
 			Note = "Saved: Cabpatch isn't running, so it'll be read when it starts"
 		}
 		str Keep = LoginPicture.copy
+		str KeepScheme = LoginSchemeTo.copy
 		fresh
 		if Login {
 			LoginPicture = Keep
+			LoginSchemeTo = KeepScheme
 			PasswordOpen = true
 			Field = F_PASSWORD
 			PasswordSaid = ""
@@ -4742,7 +4799,22 @@ object settings_window : gui.window {
 		PasswordSaid = "Checking…"
 		// (sudo reads the password from its input: never in a command, a
 		// log, or anything printed)
-		str Command = "sudo -S -k -p '' cp -- '" + LoginPicture.replace("'", "'\\''") + "' /etc/greetd/current_background.jpg 2>&1"
+		// (the picture copied as you first, where root may not reach it, as a
+		// network drive's mount is yours alone; the login screen's settings
+		// written as you too, the scheme line changed; then both put in
+		// place as root, where the greeter, another user, can read them)
+		str Mine = "T=$(mktemp) && U=$(mktemp) && "
+		list str AsRoot
+		if LoginPicture.length > 0 {
+			str Picture = LoginPicture.replace "'", "'\\''"
+			Mine += "cp -- '" + Picture + "' \"$T\" && "
+			AsRoot.add "install -m 644 -- \"$1\" " + etc + "/greetd/current_background.jpg"
+		}
+		if LoginSchemeTo.length > 0 {
+			Mine += "{ grep -v '^scheme ' " + etc + "/cabgreet/settings 2>/dev/null; echo 'scheme " + LoginSchemeTo + "'; } >\"$U\" && "
+			AsRoot.add "install -D -m 644 -- \"$2\" " + etc + "/cabgreet/settings"
+		}
+		str Command = Mine + "LC_ALL=C sudo -S -k -p '' sh -c '" + AsRoot.join(" && ") + "' sh \"$T\" \"$U\"; S=$?; rm -f \"$T\" \"$U\"; exit $S"
 		if AdminCommand.length > 0 {
 			// (a printer's: CUPS's command, as root)
 			Command = "LC_ALL=C sudo -S -k -p '' " + AdminCommand + " 2>&1"
@@ -4775,9 +4847,11 @@ object settings_window : gui.window {
 		} else if Status == 0 {
 			PasswordOpen = false
 			Field = F_NONE
+			bool Both = LoginPicture.length > 0 && LoginSchemeTo.length > 0
+			Note = Both ? "Saved: the login screen has its new picture and colors" : LoginPicture.length > 0 ? "Saved, and the login screen has its new picture" : "Saved: the login screen has its new colors (from the next login screen)"
 			LoginPicture = ""
+			LoginSchemeTo = ""
 			PasswordSaid = ""
-			Note = "Saved, and the login screen has its new picture"
 			NoteBad = false
 			mark_wallpapers
 		} else if Said.contains("sudoers") || Said.contains("not allowed") {
@@ -4792,10 +4866,16 @@ object settings_window : gui.window {
 			Note = printers.problem Said
 			NoteBad = true
 			AdminCommand = ""
-		} else if Said.contains "No such file" {
+		} else if Said.contains("/etc/greetd") && Said.contains("No such file") {
 			PasswordSaid = "There's no /etc/greetd here: is greetd installed?"
-		} else {
+		} else if Said.lower.contains "locked" {
+			// (Arch's pam_faillock: after three wrong passwords, ten minutes locked out, the right one refused too)
+			PasswordSaid = "Your account's locked for a while after wrong passwords: wait ten minutes, or run faillock --user " + shell.get("USER") + " --reset"
+		} else if Said.length == 0 || Said.lower.contains("incorrect password") || Said.lower.contains("sorry") || Said.lower.contains("authentication") {
 			PasswordSaid = "That password didn't work: try again."
+		} else {
+			// (anything else: what it said, not taken for a wrong password)
+			PasswordSaid = "It didn't work: " + Said
 		}
 		C.redraw
 	}

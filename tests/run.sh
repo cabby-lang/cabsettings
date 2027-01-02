@@ -103,6 +103,19 @@ grep -q 'hills-2.png' "$CONFIG" || fail "the desktop's saved before it's asked"
 echo "$out" | grep -q secret && fail "the password said: $out"
 echo "ok   Background: the login screen's picture asks for the password (and it's never said)"
 
+# the login screen's colors: Light, saved with the password (a pretend
+# sudo, that takes "right"), into its settings (a pretend /etc), the
+# other lines kept
+fresh
+mkdir -p "$WORK/etc/greetd" "$WORK/etc/cabgreet" "$WORK/sudo"
+printf 'wallpaper /etc/greetd/current_background.jpg\n# scheme mocha\n' >"$WORK/etc/cabgreet/settings"
+printf '#!/bin/sh\nread P\nshift 4\n[ "$P" = right ] || { echo "Sorry, try again."; exit 1; }\nexec "$@"\n' >"$WORK/sudo/sudo"
+chmod +x "$WORK/sudo/sudo"
+(export CABSETTINGS_ETC=$WORK/etc PATH=$WORK/sudo:$PATH; window background "wait 200; press 1 1093 267; wait 50; $(shot login-colors) press-key Ctrl+S; wait 50; text right; press-key Return; pause 1500; wait 50; $(shot login-colors-saved)" >"$WORK/colors") || exit 1
+grep -q '^scheme daylight$' "$WORK/etc/cabgreet/settings" || fail "the login screen's colors: light, saved ($(cat "$WORK/etc/cabgreet/settings"); $(cat "$WORK/colors"))"
+grep -q '^wallpaper /etc/greetd/current_background.jpg$' "$WORK/etc/cabgreet/settings" || fail "the login screen's settings: its other lines kept"
+echo "ok   Background: the login screen's colors, Light, saved with the password (its other settings kept)"
+
 fresh
 window typing "press 1 969 540; press 1 872 480; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
 grep -q '^	cabpatch.cursor "default", 32$' "$CONFIG" || fail "the cursor's size: $(grep cursor "$CONFIG")"
