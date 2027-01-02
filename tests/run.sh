@@ -58,19 +58,19 @@ grep -q '^	cabpatch.smart_gaps false$' "$CONFIG" || fail "gaps round one alone: 
 echo "ok   Looks: the tiling (master and stack), and gaps round a window alone, saved"
 # half a screen: the pages as icons, the tiling under the rest (no preview)
 fresh
-CABSETTINGS_SIZE=930x1000 window looks "$(shot looks-narrow) press 1 839 896; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
+(CABSETTINGS_SIZE=930x1000 window looks "$(shot looks-narrow) press 1 839 896; wait 50; press-key Ctrl+S; wait 50;" >/dev/null) || exit 1
 grep -q '^	cabpatch.layout "master"$' "$CONFIG" || fail "half a screen: the tiling, under the rest: $(grep layout "$CONFIG")"
 echo "ok   half a screen: the pages as icons, and Looks' tiling under the rest"
 # the colours: a dark scheme chosen (Slate), with the light one (Daylight),
 # in place of the config's four colour lines
 fresh
-CABSETTINGS_SIZE=1180x1000 window looks "press 1 729 733; wait 50; $(shot looks-scheme) press-key Ctrl+S; wait 50;" >/dev/null
+(CABSETTINGS_SIZE=1180x1000 window looks "press 1 729 733; wait 50; $(shot looks-scheme) press-key Ctrl+S; wait 50;" >/dev/null) || exit 1
 grep -q '^	cabpatch.scheme "daylight", "slate"$' "$CONFIG" || fail "the dark colours, saved: $(grep scheme "$CONFIG")"
 ! grep -q '^	cabpatch.color ' "$CONFIG" || fail "the colour lines the scheme's now: $(grep 'cabpatch.color' "$CONFIG")"
 echo "ok   Looks: the dark colours (a scheme), saved, in place of colours of its own"
 # a light scheme chosen (Silver, the Mac's greys), the dark one kept
 fresh
-CABSETTINGS_SIZE=1180x1000 window looks "press 1 729 733; wait 50; press 1 655 684; wait 50; $(shot looks-light) press-key Ctrl+S; wait 50;" >/dev/null
+(CABSETTINGS_SIZE=1180x1000 window looks "press 1 729 733; wait 50; press 1 655 684; wait 50; $(shot looks-light) press-key Ctrl+S; wait 50;" >/dev/null) || exit 1
 grep -q '^	cabpatch.scheme "silver", "slate"$' "$CONFIG" || fail "the light colours, saved, the dark kept: $(grep scheme "$CONFIG")"
 echo "ok   Looks: the light colours (Silver), saved, the dark ones kept"
 
@@ -176,10 +176,10 @@ mkdir -p "$WORK/widgets"
 for W in clock month note; do
 	printf '// %s.cby -- a widget: a %s for the tests\n\nuse widgets\n\t\twidgets.place self, "top right"\n\t\tset_size 280, 128\n' "$W" "$W" >"$WORK/widgets/$W.cby"
 done
-CABPATCH_WIDGETS=$WORK/widgets window widgets "press 1 1050 168; wait 50; press 1 1050 276; wait 50; press 1 462 325; wait 50; $(shot widgets) press-key Ctrl+S; wait 50;" >/dev/null
+(CABPATCH_WIDGETS=$WORK/widgets window widgets "press 1 1050 168; wait 50; press 1 1050 276; wait 50; press 1 462 325; wait 50; $(shot widgets) press-key Ctrl+S; wait 50;" >/dev/null) || exit 1
 grep -q '^	cabpatch.widget "clock", "top right"$' "$CONFIG" || fail "a widget turned on, where it says it goes: $(grep widget "$CONFIG")"
 grep -q '^	cabpatch.widget "month", "bottom left"$' "$CONFIG" || fail "a widget turned on, moved to the bottom left: $(grep widget "$CONFIG")"
-CABPATCH_WIDGETS=$WORK/widgets window widgets "press 1 1050 168; wait 50; press-key Ctrl+S; wait 50;" >/dev/null
+(CABPATCH_WIDGETS=$WORK/widgets window widgets "press 1 1050 168; wait 50; press-key Ctrl+S; wait 50;" >/dev/null) || exit 1
 grep -q '^	// cabpatch.widget "clock", "top right"$' "$CONFIG" || fail "a widget turned off, kept: $(grep widget "$CONFIG")"
 echo "ok   Widgets: turned on, put in a corner, turned off"
 
@@ -199,7 +199,7 @@ mkdir -p "$WORK/pactl"
 ln -sf "$HERE/fake_pactl.py" "$WORK/pactl/pactl"
 export PACTL_STATE=$WORK/pactl/state
 rm -f "$PACTL_STATE"
-PATH=$WORK/pactl:$PATH window sound "press 1 1110 203; wait 50; press 1 1024 264; wait 50; press 1 1109 550; wait 50; $(shot sound)" >/dev/null
+(PATH=$WORK/pactl:$PATH window sound "press 1 1110 203; wait 50; press 1 1024 264; wait 50; press 1 1109 550; wait 50; $(shot sound)" >/dev/null) || exit 1
 python3 - "$PACTL_STATE" <<'PY' || fail "sound: $(cat "$PACTL_STATE" 2>/dev/null)"
 import json, sys
 st = json.load(open(sys.argv[1]))
@@ -249,7 +249,7 @@ mkdir -p "$WORK/share/icons/Alpha" "$WORK/share/icons/Beta"
 printf '[Icon Theme]\nName=Alpha\nDirectories=48x48/apps\n' >"$WORK/share/icons/Alpha/index.theme"
 printf '[Icon Theme]\nName=Beta\nDirectories=48x48/apps\n' >"$WORK/share/icons/Beta/index.theme"
 # (nothing written until it's saved: Undo puts them back)
-CABBY_SETTINGS_DIRS=$HERE/described XDG_DATA_DIRS=$WORK/share window programs "press 1 1110 203; wait 50; press 1 1110 425; wait 50; press-key Ctrl+Z; wait 50;" >/dev/null
+(CABBY_SETTINGS_DIRS=$HERE/described XDG_DATA_DIRS=$WORK/share window programs "press 1 1110 203; wait 50; press 1 1110 425; wait 50; press-key Ctrl+Z; wait 50;" >/dev/null) || exit 1
 [ -f "$XDG_CONFIG_HOME/cabby/settings" ] || [ -f "$XDG_CONFIG_HOME/cabemu/settings" ] && fail "a program's setting written before it was saved"
 out=$(CABBY_SETTINGS_DIRS=$HERE/described XDG_DATA_DIRS=$WORK/share window programs "press 1 1110 203; wait 50; press 1 1110 425; wait 50; press 1 1109 586; wait 50; $(shot programs-page) press-key Ctrl+S; wait 50;")
 echo "$out" | grep -q "said: Saved: each program has it as it next starts" || fail "said it was saved: $out"
