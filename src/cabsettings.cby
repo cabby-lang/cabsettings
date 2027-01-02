@@ -4742,7 +4742,11 @@ object settings_window : gui.window {
 		PasswordSaid = "Checking…"
 		// (sudo reads the password from its input: never in a command, a
 		// log, or anything printed)
-		str Command = "sudo -S -k -p '' cp -- '" + LoginPicture.replace("'", "'\\''") + "' /etc/greetd/current_background.jpg 2>&1"
+		// (copied as you first, where root may not reach it, as a network
+		// drive's mount is yours alone; then put in place as root, where
+		// the greeter, another user, can read it)
+		str Picture = LoginPicture.replace "'", "'\\''"
+		str Command = "T=$(mktemp) && cp -- '" + Picture + "' \"$T\" && LC_ALL=C sudo -S -k -p '' install -m 644 -- \"$T\" /etc/greetd/current_background.jpg; S=$?; rm -f \"$T\"; exit $S"
 		if AdminCommand.length > 0 {
 			// (a printer's: CUPS's command, as root)
 			Command = "LC_ALL=C sudo -S -k -p '' " + AdminCommand + " 2>&1"
@@ -4792,10 +4796,16 @@ object settings_window : gui.window {
 			Note = printers.problem Said
 			NoteBad = true
 			AdminCommand = ""
-		} else if Said.contains "No such file" {
+		} else if Said.contains("/etc/greetd") && Said.contains("No such file") {
 			PasswordSaid = "There's no /etc/greetd here: is greetd installed?"
-		} else {
+		} else if Said.lower.contains "locked" {
+			// (Arch's pam_faillock: after three wrong passwords, ten minutes locked out, the right one refused too)
+			PasswordSaid = "Your account's locked for a while after wrong passwords: wait ten minutes, or run faillock --user " + shell.get("USER") + " --reset"
+		} else if Said.length == 0 || Said.lower.contains("incorrect password") || Said.lower.contains("sorry") || Said.lower.contains("authentication") {
 			PasswordSaid = "That password didn't work: try again."
+		} else {
+			// (anything else: what it said, not taken for a wrong password)
+			PasswordSaid = "It didn't work: " + Said
 		}
 		C.redraw
 	}
